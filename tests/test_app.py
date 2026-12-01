@@ -57,6 +57,17 @@ def text(page):
     return " ".join(block.value for block in blocks)
 
 
+# The tables, in page order
+T_PHOENIX, T_PHOENIX_DETAIL, T_JUPITER, T_JUPITER_DETAIL, T_COMPARISON = range(5)
+
+
+def cell(page, table, row_start, column):
+    """The text in the row whose label starts with row_start, in the given column."""
+    frame = page.table[table].value
+    row = next(label for label in frame.index if label.startswith(row_start))
+    return frame.loc[row, column]
+
+
 def expected(direction="long", hours=24, size=10_000):
     book, fee = saved("SOL")
     bids, asks = book.pairs("bids"), book.pairs("asks")
@@ -74,15 +85,16 @@ def test_shows_live_price_and_both_venues_from_live_readings():
     page = open_page()
     assert values(page, "Live SOL/USD (Pyth price on Solana)") == ["150.250 USD"]
     cost, funding, trip, borrow = expected()
-    assert values(page, "Open and close") == [f"{cost.total:,.2f} USD", f"{trip.total_usd:,.2f} USD"]
-    assert values(page, "Funding, 24 h") == [f"{funding:+,.2f} USD"]
-    assert values(page, "Borrow fee, 24 h") == [f"{borrow:,.2f} USD"]
+    assert cell(page, T_PHOENIX, "Open and close", "USD") == f"{cost.total:.2f}"
+    assert cell(page, T_PHOENIX, "Funding", "USD") == f"{funding:+,.2f}"
+    assert cell(page, T_JUPITER, "Open and close", "USD") == f"{trip.total_usd:,.2f}"
+    assert cell(page, T_JUPITER, "Borrow fee", "USD") == f"{borrow:+,.2f}"
     assert values(page, "Total cost") == [
         f"{cost.total + funding:,.2f} USD",
         f"{trip.total_usd + borrow:,.2f} USD",
     ]
-    assert "Live: the SOL order book" in text(page)
-    assert len(page.table) == 3  # Phoenix breakdown, Jupiter breakdown, comparison
+    assert "Live: the SOL book" in text(page)
+    assert len(page.table) == 5  # two summaries, two breakdowns, the comparison
     assert "cheaper" in text(page) or "Too close" in text(page)
 
 
@@ -91,20 +103,20 @@ def test_short_direction_flips_phoenix_funding_and_changes_jupiter():
     page.radio[1].set_value("Short").run()
     _, funding, trip, borrow = expected("short")
     assert funding < 0  # a short receives funding when longs pay
-    assert values(page, "Funding, 24 h") == [f"{funding:+,.2f} USD"]
-    assert values(page, "Open and close")[1] == f"{trip.total_usd:,.2f} USD"
-    assert values(page, "Borrow fee, 24 h") == [f"{borrow:,.2f} USD"]
+    assert cell(page, T_PHOENIX, "Funding", "USD") == f"{funding:+,.2f}"
+    assert cell(page, T_JUPITER, "Open and close", "USD") == f"{trip.total_usd:,.2f}"
+    assert cell(page, T_JUPITER, "Borrow fee", "USD") == f"{borrow:+,.2f}"
 
 
 def test_holding_time_scales_holding_costs_only():
     page = open_page()
     page.number_input[1].set_value(0).run()
-    assert values(page, "Funding, 0 h") == ["+0.00 USD"]
-    assert values(page, "Borrow fee, 0 h") == ["0.00 USD"]
+    assert cell(page, T_PHOENIX, "Funding, 0 h", "USD") == "+0.00"
+    assert cell(page, T_JUPITER, "Borrow fee, 0 h", "USD") == "+0.00"
     page.number_input[1].set_value(48).run()
     _, funding, _, borrow = expected(hours=48)
-    assert values(page, "Funding, 48 h") == [f"{funding:+,.2f} USD"]
-    assert values(page, "Borrow fee, 48 h") == [f"{borrow:,.2f} USD"]
+    assert cell(page, T_PHOENIX, "Funding, 48 h", "USD") == f"{funding:+,.2f}"
+    assert cell(page, T_JUPITER, "Borrow fee, 48 h", "USD") == f"{borrow:+,.2f}"
 
 
 @pytest.mark.parametrize("symbol", ["BTC", "ETH"])
@@ -112,7 +124,7 @@ def test_other_markets_load(symbol):
     page = open_page()
     page.selectbox[0].set_value(symbol).run()
     assert not page.exception
-    assert "Open and close" in [m.label for m in page.metric]
+    assert page.table[T_PHOENIX].value.index[0] == "Open and close"
 
 
 def test_saved_snapshot_mode_does_not_read_live_books_or_funding(monkeypatch):
@@ -149,7 +161,7 @@ def test_funding_falls_back_on_its_own(monkeypatch):
     monkeypatch.setattr(live, "fetch_funding", offline)
     page = open_page()
     assert "Funding reading: saved" in text(page)
-    assert "Live: the SOL order book" in text(page)  # the book itself is still live
+    assert "Live: the SOL book" in text(page)  # the book itself is still live
 
 
 def test_overlapping_quotes_are_shown_as_a_range(monkeypatch):
@@ -162,9 +174,9 @@ def test_overlapping_quotes_are_shown_as_a_range(monkeypatch):
     low, high = overlap_cost_range(
         crossed.pairs("bids"), crossed.pairs("asks"), 0.01, 10_000 / middle, fee
     )
-    assert values(page, "Open and close")[0] == f"{low.total:,.2f} to {high.total:,.2f} USD"
+    assert cell(page, T_PHOENIX, "Open and close", "USD") == f"{low.total:,.2f} to {high.total:,.2f}"
     assert low.total < high.total
-    assert "quotes overlap right now" in " ".join(w.value for w in page.warning)
+    assert "quotes overlap" in " ".join(w.value for w in page.warning)
     assert "does not publish" in text(page)
 
 

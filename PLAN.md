@@ -40,6 +40,8 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 - 2026-12-01: Jupiter round trip: the open uses the current imbalance, a later close assumes none.
 - 2026-12-01: the page discloses the borrow debt scale assumption; keep that note beside Jupiter
   borrow figures once they are shown.
+- 2026-12-01: layout changed to a wide one-screen dashboard (sidebar controls, three columns, three small
+  charts); checked by screenshot at 1920x1080, 1440x800 (no scrolling) and 1366x768 (2 px over).
 
 ## Next steps
 1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.

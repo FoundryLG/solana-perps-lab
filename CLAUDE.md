@@ -50,7 +50,10 @@ period. Data flows one way:
   reader against. It is not needed to run the app.
 
 **Current state:** live page with SOL price, Phoenix and Jupiter fees, slippage, holding costs, a
-comparison with break-even, and fallbacks. Page logic is one fragment, `results`, in `app.py`.
+comparison with break-even, and fallbacks. Layout: wide, controls in the sidebar, a slim live-price row,
+then three columns (Phoenix, Jupiter, comparison) and a row of three charts, sized to fit one screen
+(about 1366x768 and up) without scrolling; long text goes in expanders. Keep it that way: check with a
+screenshot after layout changes. Page logic is one fragment, `results`, in `app.py`.
 
 ## Conventions that span files
 
