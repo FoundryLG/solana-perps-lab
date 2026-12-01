@@ -6,11 +6,14 @@ Order-book functions: price in USD per base unit (for example USD per SOL), quan
 base units, costs in USD. A book side is a list of (price, quantity) pairs, best price
 first: bids from high to low, asks from low to high.
 
-Fees are fractions of traded notional: 0.00035 means 0.035%.
+Fees are fractions of traded notional: 0.00035 means 0.035%. Jupiter fees are quoted in
+basis points (bps): 6 bps means 0.06%.
+
+Jupiter formulas follow https://docs.jup.ag/user-docs/trade/perps/fees
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import isclose, isfinite
+from math import ceil, isclose, isfinite
 
 Levels = Sequence[tuple[float, float]]
 
@@ -133,3 +136,129 @@ def round_trip_cost(
         buy_price,
         sell_price,
     )
+
+
+HOURS_PER_YEAR = 8_760
+IMBALANCE_BUCKETS = 60  # one per second
+
+
+@dataclass(frozen=True)
+class JupiterFeeParams:
+    """Fee settings of one Jupiter market, as stored in its custody account."""
+
+    open_fee_bps: int
+    close_fee_bps: int
+    impact_scalar: int  # millionths of a USD
+    imbalance_threshold_usd: float
+    fee_factor: int  # 0 switches the additive fee off
+    exponent: float
+    max_fee_bps: int  # cap on base + linear + additive
+
+
+@dataclass(frozen=True)
+class TradeFee:
+    """Fee of one Jupiter trade. total_bps includes the base fee and respects the cap."""
+
+    size_usd: float
+    base_bps: int
+    linear_bps: int
+    additive_bps: int
+    total_bps: int
+
+    @property
+    def base_usd(self) -> float:
+        return self.size_usd * self.base_bps / 10_000
+
+    @property
+    def price_impact_usd(self) -> float:
+        return self.size_usd * (self.total_bps - self.base_bps) / 10_000
+
+    @property
+    def total_usd(self) -> float:
+        return self.size_usd * self.total_bps / 10_000
+
+
+def current_imbalance(buckets: Sequence[int], last_updated: int, now: int) -> float:
+    """Net long-minus-short flow of the past 60 seconds, in USD.
+
+    buckets are the 60 values of priceImpactBuffer.openInterest (millionths of a USD), where
+    index = unix second % 60. last_updated and now are unix seconds. A bucket counts if the
+    second it belongs to, at or before last_updated, is less than 60 seconds before now.
+    """
+    if len(buckets) != IMBALANCE_BUCKETS:
+        raise ValueError(f"expected {IMBALANCE_BUCKETS} buckets, got {len(buckets)}")
+    total = 0
+    for index, value in enumerate(buckets):
+        second = last_updated - (last_updated - index) % IMBALANCE_BUCKETS
+        if now - second < IMBALANCE_BUCKETS:
+            total += value
+    return total / 1_000_000
+
+
+def trade_flow(size_usd: float, direction: str, action: str) -> float:
+    """Signed effect on the imbalance: open long and close short add, the others subtract."""
+    if direction not in ("long", "short") or action not in ("open", "close"):
+        raise ValueError('direction is "long" or "short"; action is "open" or "close"')
+    return size_usd if (direction == "long") == (action == "open") else -size_usd
+
+
+def jupiter_trade_fee(
+    size_usd: float,
+    direction: str,
+    action: str,
+    params: JupiterFeeParams,
+    imbalance_usd: float = 0.0,
+) -> TradeFee:
+    """Base, linear and additive fee for opening or closing a position of size_usd.
+
+    imbalance_usd is the imbalance before this trade.
+    """
+    _require_positive("size", size_usd)
+    _require_positive("impact scalar", params.impact_scalar)
+    if not isfinite(imbalance_usd):
+        raise ValueError("imbalance must be a number")
+    base = params.open_fee_bps if action == "open" else params.close_fee_bps
+    after = imbalance_usd + trade_flow(size_usd, direction, action)
+
+    # Whole basis points, rounded up, in integer arithmetic
+    size_millionths = round(size_usd * 1_000_000)
+    linear = -(-size_millionths * 10_000 // params.impact_scalar)
+
+    additive = 0
+    worse = abs(after) > abs(imbalance_usd) or after * imbalance_usd < 0
+    if params.fee_factor and worse and abs(after) > params.imbalance_threshold_usd:
+        penalty = ceil((abs(after) / params.imbalance_threshold_usd) ** params.exponent)
+        additive = ceil(penalty / params.fee_factor)
+
+    total = min(base + linear + additive, params.max_fee_bps)
+    return TradeFee(size_usd, base, linear, additive, total)
+
+
+def utilization(owned: float, locked: float, debt: float = 0.0) -> float:
+    """Share of a Jupiter pool token in use. All three in the same units; debt counts in both."""
+    if min(owned, locked, debt) < 0:
+        raise ValueError("owned, locked and debt cannot be negative")
+    owned, locked = owned + debt, locked + debt
+    return locked / owned if owned > 0 and locked > 0 else 0.0
+
+
+def jump_rate_yearly(
+    used: float, minimum: float, target: float, maximum: float, target_utilization: float
+) -> float:
+    """Annual borrow rate (fraction, 0.10 = 10%) from the two-segment utilization curve."""
+    if not 0 <= used <= 1:
+        raise ValueError("utilization must be between 0 and 1")
+    if not 0 < target_utilization < 1:
+        raise ValueError("target utilization must be between 0 and 1")
+    if used <= target_utilization:
+        return minimum + (target - minimum) * used / target_utilization
+    return target + (maximum - target) * (used - target_utilization) / (1 - target_utilization)
+
+
+def borrow_cost(size_usd: float, hourly_rate: float, hours: float) -> float:
+    """Borrow fee in USD on the full position size, holding the hourly rate (fraction) fixed."""
+    _require_positive("size", size_usd)
+    if not (isfinite(hourly_rate) and isfinite(hours)) or hourly_rate < 0 or hours < 0:
+        raise ValueError("hourly rate and hours cannot be negative")
+    return size_usd * hourly_rate * hours
+

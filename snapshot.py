@@ -1,17 +1,24 @@
 """Save and load dated market data files in data/.
 
-Run:  python snapshot.py        (saves today's Phoenix books and market state; needs cargo)
+Run:  python snapshot.py
 
-Each market is read until its book is not crossed (see venues.Book.is_crossed), and the
-number of reads is saved with it. The saved books therefore leave out moments when spline
-quotes overlap.
+Saves today's Jupiter settings (Python only) and Phoenix books and market state (needs
+cargo; skipped without it).
+
+Each Phoenix market is read until its book is not crossed (see venues.Book.is_crossed), and
+the number of reads is saved with it. The saved books therefore leave out moments when
+spline quotes overlap.
 """
 import csv
+import shutil
 import time
 from collections.abc import Callable
+from dataclasses import asdict, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
+from jupiter import JupiterMarket, fetch_jupiter
+from pricing import JupiterFeeParams
 from venues import MARKETS, Book, Level, MarketState, fetch_phoenix
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -145,14 +152,45 @@ def load_market_state(path: Path, symbol: str) -> MarketState:
     )
 
 
-def main() -> None:
-    today = datetime.now(UTC).date().isoformat()  # file names use the UTC date
+PARAM_FIELDS = [field.name for field in fields(JupiterFeeParams)]
+JUPITER_FIELDS = [
+    field.name for field in fields(JupiterMarket) if field.name != "params"
+] + PARAM_FIELDS
+
+
+def save_jupiter(path: Path, markets: list[JupiterMarket]) -> None:
+    rows = []
+    for market in markets:
+        row = asdict(market)
+        row |= row.pop("params")
+        row["time_utc"] = market.time_utc.isoformat()
+        rows.append(row)
+    _write(path, JUPITER_FIELDS, rows)
+
+
+def load_jupiter(path: Path, symbol: str) -> JupiterMarket:
+    row = _read(path, symbol)[0]
+    # Each column converts back with the type its field was declared with
+    params = JupiterFeeParams(**{f.name: f.type(row[f.name]) for f in fields(JupiterFeeParams)})
+    values = {
+        f.name: f.type(row[f.name])
+        for f in fields(JupiterMarket)
+        if f.name not in ("params", "time_utc")
+    }
+    return JupiterMarket(
+        params=params, time_utc=datetime.fromisoformat(row["time_utc"]), **values
+    )
+
+
+def save_phoenix_today(today: str) -> None:
     book_path = DATA_DIR / f"phoenix_book_{today}.csv"
     state_path = DATA_DIR / f"phoenix_market_{today}.csv"
-    existing = [path.name for path in (book_path, state_path) if path.exists()]
-    if existing:
-        raise SystemExit(f"Already saved today: {', '.join(existing)}. Nothing changed.")
-
+    if book_path.exists() or state_path.exists():
+        print("Phoenix: already saved today. Nothing changed.")
+        return
+    if shutil.which("cargo") is None:
+        print("Phoenix: skipped, because saving it needs Rust (cargo).")
+        return
     # Read everything first, so a failed request leaves no half-saved snapshot.
     readings = [read_uncrossed(symbol) for symbol in MARKETS]
     save_books(book_path, [(book, attempts) for book, _, attempts in readings])
@@ -160,6 +198,21 @@ def main() -> None:
     for book, _, attempts in readings:
         print(f"{book.symbol}: slot {book.slot}, uncrossed on read {attempts}")
     print(f"Saved {book_path.name} and {state_path.name}")
+
+
+def save_jupiter_today(today: str) -> None:
+    path = DATA_DIR / f"jupiter_custody_{today}.csv"
+    if path.exists():
+        print("Jupiter: already saved today. Nothing changed.")
+        return
+    save_jupiter(path, fetch_jupiter())
+    print(f"Saved {path.name}")
+
+
+def main() -> None:
+    today = datetime.now(UTC).date().isoformat()  # file names use the UTC date
+    save_jupiter_today(today)
+    save_phoenix_today(today)
 
 
 if __name__ == "__main__":

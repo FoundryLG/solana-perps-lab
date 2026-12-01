@@ -40,13 +40,16 @@ period. Data flows one way:
   `phoenix-rise-accounts`, merges resting orders with spline quotes and prints JSON.
 - `venues.py` runs the reader and converts its output to `Book` and `MarketState`.
 - `snapshot.py` saves dated files in `data/`, so the app and tests work without the network.
+- `jupiter.py` (standard library only) decodes Jupiter custody accounts into `JupiterMarket`.
+- `rpc.py` is the one RPC call used by `oracle.py` and `jupiter.py`.
 - `pricing.py` holds pure cost formulas.
 - `app.py` is the UI only: costs come from the newest saved snapshot.
 - `oracle.py` (standard library only) reads the live SOL/USD price from Pyth accounts. It is the one
   live read in the page; `tests/test_app.py` replaces it so tests need no network.
 
 **Current state:** the page shows Phoenix round-trip cost (slippage and fees) and the live price.
-Jupiter, funding cost and the venue comparison do not exist yet.
+Jupiter's reader and formulas exist but are not on the page. Phoenix funding cost and the venue
+comparison do not exist yet.
 
 ## Conventions that span files
 
@@ -58,9 +61,9 @@ Jupiter, funding cost and the venue comparison do not exist yet.
 - Spline quantity ignores trader risk limits, so depth is an upper bound. Say so wherever shown.
 - Funding is a running total in USD per base unit; a cost needs two readings. `AGENTS.md` asks for
   annual decimals and time in years, so make any per-interval quantity explicit in its name.
-- Jupiter Perps has no order book or funding rate: it charges fees plus an hourly borrow fee. Until
-  its price impact formula is confirmed, show its total as a lower bound and leave it out of the
-  "cheapest venue" pick.
+- Jupiter Perps has no order book or funding rate: it charges fees (whole bps) plus an hourly
+  borrow fee. `tests/fixtures/` holds real account bytes for its decoder; Jupiter's docs worked
+  examples are the references for its formulas.
 - Never make the page depend on Rust, cargo or the Solana CLI.
 - Do not call venue APIs. Phoenix's terms restrict automated access to its services, and Jupiter's
   API license bars sharing its data.

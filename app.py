@@ -186,5 +186,8 @@ st.markdown(
 - **Calm moments are favored.** When spline quotes overlap, the book is read again.
 - **Not included yet:** funding while the position is open, Jupiter Perps, network fees,
   fee discounts and liquidation.
+- **Jupiter borrow rates will rest on an assumption.** They are not shown yet. To work them out,
+  we divide Jupiter's stored loan figure by 1,000,000,000. That scale comes from example code
+  that Jupiter's docs link to, not from the text of the docs.
 """
 )

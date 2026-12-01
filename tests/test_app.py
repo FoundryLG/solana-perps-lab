@@ -47,6 +47,11 @@ def test_other_markets_load(symbol):
     assert metrics(page)["Position"].endswith(symbol)
 
 
+def test_page_discloses_the_borrow_debt_assumption():
+    text = " ".join(block.value for block in open_page().markdown)
+    assert "1,000,000,000" in text
+
+
 def test_oversized_trade_says_cannot_fill():
     page = open_page()
     page.number_input[0].set_value(50_000_000).run()

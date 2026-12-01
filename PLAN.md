@@ -26,11 +26,25 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
   used to save new Phoenix snapshots, for now.
 - 2026-12-01: live SOL/USD at the top of the page, from Pyth price accounts (`oracle.py`).
 - 2026-12-01: first page (Phoenix only, no funding) replaced the Black-Scholes starter.
+- 2026-12-01: extra price impact uses the **current imbalance read from the chain** (confirmed):
+  `priceImpactBuffer.openInterest` is 60 one-second buckets, index = unix second % 60, USD x 1e6.
+  Current imbalance = sum of buckets whose second is less than 60 s old (0 if `lastUpdated` is).
+  Take "now" from the Clock sysvar. Opening a long or closing a short adds; the reverse subtracts.
+  Checked on 110 one-second reads: nothing changed outside the updated seconds, and flow equalled
+  minus the change in short size in 7 of 7 cases. The julianfssen example ignores long/short and has
+  no license: do not copy it.
+- 2026-12-01: public RPC accepted 110 of 110 reads at one per second (12 KB each, median 0.13 s).
+- 2026-12-01: refresh timing agreed: price and Jupiter every 1 s, Phoenix every 5 s (selected market).
+- 2026-12-01: decoded debt = (debt - borrowLendInterestsAccured) / 1e9 (DEBT_POWER in the linked
+  example code).
+- 2026-12-01: Jupiter round trip: the open uses the current imbalance, a later close assumes none.
+- 2026-12-01: the page discloses the borrow debt scale assumption; keep that note beside Jupiter
+  borrow figures once they are shown.
 
 ## Next steps
 1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.
 2. Team reviews the page.
-3. Jupiter reader in Python, dated snapshot, fee, price impact and borrow formulas, tests.
+3. Done: `jupiter.py`, first Jupiter snapshot, fee, price impact and borrow formulas, tests.
 4. Funding cost, holding period, break-even hours, venue comparison.
 5. Rewrite the Phoenix reader in Python so saving or refreshing data also runs anywhere.
 6. README, critic review, deploy.
@@ -41,7 +55,7 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 - Funding history needs repeated readings or transaction events. Confirm the sign. Docs say payments
   use the index price and 1/8 of the 8-hour rate.
 - Publishing decoded on-chain data: confirm with the instructor.
-- Jupiter: confirm the `debt` scale; choose the recent-imbalance assumption for the additive fee;
-  the on-chain IDL states no license.
+- Jupiter: the on-chain IDL states no license. Only the per-position size limit is read; pool
+  liquidity and global long/short caps are not checked.
 - Hand-worked order-book example from a team member (test reference).
 - Teammates' names and GitHub usernames.

@@ -25,8 +25,12 @@ For a given market, side, position size and holding period, which Solana perpetu
 |---|---|---|---|
 | `phoenix_book_2026-12-01.csv` | Phoenix accounts on Solana mainnet, read through the public RPC server: SOL, BTC, ETH order books, resting and spline quantity per price | 2026-12-01, UTC time and Solana slot on each row | Public blockchain data; our reading is that it can be published, not yet confirmed |
 | `phoenix_market_2026-12-01.csv` | Same accounts: base taker fee and funding running total | 2026-12-01 | Same as above |
+| `jupiter_custody_2026-12-01.csv` | Jupiter Perps custody accounts and Solana's clock, public RPC: fee settings, position limit, 60-second imbalance, utilization and hourly borrow rates for SOL, BTC, ETH | 2026-12-01, Solana time and slot on each row | Public blockchain data; not yet confirmed. Jupiter's published account layout states no license |
 
-The data is read straight from the blockchain, without Phoenix's API or website. It is decoded by
+Jupiter's values are decoded by `jupiter.py` (Python only). Utilization and borrow rates are
+**computed** from stored values with the documented formula; fee settings and positions are observed.
+
+The Phoenix data is read straight from the blockchain, without Phoenix's API or website. It is decoded by
 `phoenix_reader/`, which uses the MIT-licensed crate `phoenix-rise-accounts` from Phoenix's
 [Rise SDK](https://github.com/Ellipsis-Labs/rise-public). Run `python snapshot.py` to save a new
 dated snapshot (needs [Rust](https://rustup.rs)). The public RPC server is rate limited and not meant
@@ -67,11 +71,25 @@ each fee is quantity x average fill price x fee rate (0.035% on Phoenix,
 [fee docs](https://docs.phoenix.trade/phoenix/matching-engine/fees)). A long and a short cost the same
 until funding is added. Basis points are the cost divided by the position size, x 10,000.
 
+**Jupiter fees** (formulas built, not on the page yet), from
+[Jupiter's fee docs](https://docs.jup.ag/user-docs/trade/perps/fees). In basis points (bp = 0.01%):
+a base fee on opening and on closing; a linear price impact fee, trade size / impact scalar rounded up
+to a whole bp; and an additive fee, (imbalance after the trade / threshold) ^ exponent rounded up, then
+divided by the fee factor and rounded up, charged only if the trade makes the imbalance worse and
+leaves it above the threshold. The three together are capped. The imbalance is the net long-minus-short
+flow of the past 60 seconds, read from the custody account.
+
+**Jupiter borrow fee.** Position size x hourly rate x hours, rate held constant. The annual rate rises
+along two straight segments with utilization = (locked + debt) / (owned + debt); hourly = annual /
+8,760. Longs use the market's own custody, shorts the USDC custody. The stored debt has nine extra
+decimal places, a scale taken from the
+[example code](https://github.com/julianfssen/jupiter-perps-anchor-idl-parsing) Jupiter's docs link to.
+
 **Funding data** (read, cost not built yet). The account stores a running total of funding in USD per
 base unit. The change between two readings is what one unit paid in between. A rising total meaning
 longs pay is our inference and still to be confirmed.
 
-**Not built yet:** funding and borrow costs, Jupiter Perps and the venue comparison.
+**Not built yet:** Phoenix funding cost, Jupiter on the page and the venue comparison.
 
 ## Tests
 Run `pytest`. Each test compares the code with a number checked independently:
@@ -79,6 +97,9 @@ Run `pytest`. Each test compares the code with a number checked independently:
   minus money received; unfillable sizes and bad fees.
 - `tests/test_oracle.py`: decoding of a made-up Pyth account built field by field; rejects partly
   verified, wrong-asset or wrong-owner accounts.
+- `tests/test_jupiter.py`: Jupiter's documented worked examples (base, linear, additive and borrow fees);
+  by-hand imbalance and curve points; account decoding compared with a second decoder on real account
+  bytes; parameters compared with those printed in the docs.
 - `tests/test_app.py`: runs the page without a network: the shown cost equals the formula on the saved
   snapshot, an oversized trade says "cannot fill", and the page works without the live price.
 - `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
