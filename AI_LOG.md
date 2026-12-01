@@ -9,7 +9,8 @@ to explain at the demo.
 
 | Date | Who | Tool and model | What we asked | What we kept or changed | How we checked it |
 |---|---|---|---|---|---|
-| 2026-10-20 | (name) | GitHub Copilot, Auto | Explain pricing.py and the tests | Nothing changed | Read the code and ran pytest |
+| 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Plan a Solana perps app, set up the repo from the template, build order-book cost functions and tests | Chose the Venue Cost Comparator and approved the plan; added order-book functions, `tests/test_orderbook.py` and notes in README, AGENTS and PLAN (team review pending) | pytest, 33 passed: second-method and identity checks; hand calculation pending |
+| 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Create `CLAUDE.md` for the repo | Added `CLAUDE.md`, which imports `AGENTS.md` (team review pending) | Ran the full, single-test and name-filter pytest commands |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every

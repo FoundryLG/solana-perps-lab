@@ -1,4 +1,4 @@
-# [App name]
+# Solana Perps Venue Cost Comparator
 
 MSF 8615 Derivatives, Villanova University · Team: [names]
 
@@ -10,7 +10,9 @@ MSF 8615 Derivatives, Villanova University · Team: [names]
 > Then replace every [bracketed] placeholder below and delete this note.
 
 ## The question
-[One or two sentences: what decision, calculation, or risk does the app help a user understand?]
+For a given market, side, position size and holding period, which Solana perpetual futures venue (Pacifica, Phoenix or Jupiter Perps) costs least to enter, hold and exit?
+
+*In development. `app.py` still shows the template's Black-Scholes starter example.*
 
 ## Inputs and outputs
 - **Inputs:** [what the user enters or uploads]
@@ -30,11 +32,20 @@ MSF 8615 Derivatives, Villanova University · Team: [names]
 - Hypothetical inputs and stress scenarios are fine. Label them as such.
 
 ## Method
-[Formulas and model assumptions, in plain English. Cite the textbook section.]
+**Order-book cost** (built). A market order walks the visible book from the best price. The fill
+price is the quantity-weighted average of the prices used. Slippage cost in USD is
+(fill price - mid) x quantity for a buy and (mid - fill price) x quantity for a sell, where mid is
+the average of the best bid and ask on the same venue. It includes half the spread. If the visible
+depth cannot fill the whole order, no cost is reported.
+
+**Not built yet:** trading fees, funding and borrow costs, and the venue comparison.
 
 ## Tests
 Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_pricing.py`: Black-Scholes prices match Hull's Chapter 15 example; put-call parity holds.
+- `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
+  a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
+  books. Still to add: a hand-worked example calculated by a team member.
 
 The agent skill in `.agents/skills/check-the-numbers/` tells coding agents how to add checks like these.
 
