@@ -9,7 +9,7 @@ rather than repeating them in this file.
 
 ## Commands
 
-Dependencies live in `.venv` (git-ignored). CI runs `pytest -q` on Python 3.12 on every push and
+The app must run on any computer: running it may need only Python. Dependencies live in `.venv` (git-ignored). CI runs `pytest -q` on Python 3.12 on every push and
 pull request, so avoid syntax or library features newer than 3.12. The app needs no build step and there is no linter; the Rust reader (Rust 1.89+) is
 built by cargo when first run.
 
@@ -41,11 +41,12 @@ period. Data flows one way:
 - `venues.py` runs the reader and converts its output to `Book` and `MarketState`.
 - `snapshot.py` saves dated files in `data/`, so the app and tests work without the network.
 - `pricing.py` holds pure cost formulas.
-- `app.py` is the UI only and will read saved snapshots.
+- `app.py` is the UI only: costs come from the newest saved snapshot.
+- `oracle.py` (standard library only) reads the live SOL/USD price from Pyth accounts. It is the one
+  live read in the page; `tests/test_app.py` replaces it so tests need no network.
 
-**Current state:** order-book functions, the Phoenix reader and a first snapshot exist. Jupiter, fee
-and funding costs do not, and `app.py` is still the template's Black-Scholes starter. The `bs_*`
-functions and `tests/test_pricing.py` stay until the new page replaces that starter.
+**Current state:** the page shows Phoenix round-trip cost (slippage and fees) and the live price.
+Jupiter, funding cost and the venue comparison do not exist yet.
 
 ## Conventions that span files
 
@@ -60,6 +61,7 @@ functions and `tests/test_pricing.py` stay until the new page replaces that star
 - Jupiter Perps has no order book or funding rate: it charges fees plus an hourly borrow fee. Until
   its price impact formula is confirmed, show its total as a lower bound and leave it out of the
   "cheapest venue" pick.
+- Never make the page depend on Rust, cargo or the Solana CLI.
 - Do not call venue APIs. Phoenix's terms restrict automated access to its services, and Jupiter's
   API license bars sharing its data.
 

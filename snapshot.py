@@ -62,6 +62,15 @@ def _write(path: Path, fields: list[str], rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
+def latest_snapshot(data_dir: Path = DATA_DIR) -> tuple[Path, Path]:
+    """The newest date that has both a book file and a market file."""
+    for book_path in sorted(data_dir.glob("phoenix_book_*.csv"), reverse=True):
+        state_path = data_dir / book_path.name.replace("_book_", "_market_")
+        if state_path.exists():
+            return book_path, state_path
+    raise FileNotFoundError("no saved snapshot in data/: run python snapshot.py")
+
+
 def _read(path: Path, symbol: str) -> list[dict]:
     with path.open(newline="") as file:
         rows = [row for row in csv.DictReader(file) if row["symbol"] == symbol]

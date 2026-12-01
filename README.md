@@ -12,7 +12,7 @@ MSF 8615 Derivatives, Villanova University · Team: [names]
 ## The question
 For a given market, side, position size and holding period, which Solana perpetual futures venue (Phoenix or Jupiter Perps) costs least to enter, hold and exit?
 
-*In development. `app.py` still shows the template's Black-Scholes starter example.*
+*In development. The page covers Phoenix only: round-trip cost from a saved snapshot, plus a live SOL price.*
 
 ## Inputs and outputs
 - **Inputs:** [what the user enters or uploads]
@@ -31,6 +31,10 @@ The data is read straight from the blockchain, without Phoenix's API or website.
 [Rise SDK](https://github.com/Ellipsis-Labs/rise-public). Run `python snapshot.py` to save a new
 dated snapshot (needs [Rust](https://rustup.rs)). The public RPC server is rate limited and not meant
 for production traffic ([Solana docs](https://solana.com/docs/references/clusters)).
+
+The live SOL/USD price at the top of the page is not saved. It is read every few seconds from
+[Pyth](https://github.com/pyth-network/pyth-crosschain) price accounts on Solana, through the same
+public RPC server, and is for reference only: costs use the saved snapshot.
 
 How to read it:
 - Spline quantity ignores each provider's risk limits, so depth is an **upper bound**. In this
@@ -57,15 +61,26 @@ providers can overlap; Phoenix then moves them to
 [slide prices](https://docs.phoenix.trade/phoenix/matching-engine/spline-liquidity) before matching.
 We found no published method for those prices, so an overlapping book is not priced.
 
+**Round-trip cost** (built). Quantity = position size in USD / mid price. The position is bought and
+sold against the same snapshot. Total = slippage on both trades + the taker fee on both trades, where
+each fee is quantity x average fill price x fee rate (0.035% on Phoenix,
+[fee docs](https://docs.phoenix.trade/phoenix/matching-engine/fees)). A long and a short cost the same
+until funding is added. Basis points are the cost divided by the position size, x 10,000.
+
 **Funding data** (read, cost not built yet). The account stores a running total of funding in USD per
 base unit. The change between two readings is what one unit paid in between. A rising total meaning
 longs pay is our inference and still to be confirmed.
 
-**Not built yet:** trading fees, funding and borrow costs, and the venue comparison.
+**Not built yet:** funding and borrow costs, Jupiter Perps and the venue comparison.
 
 ## Tests
 Run `pytest`. Each test compares the code with a number checked independently:
-- `tests/test_pricing.py`: Black-Scholes prices match Hull's Chapter 15 example; put-call parity holds.
+- `tests/test_costs.py`: the fee matches Phoenix's documented example; round-trip cost matches money paid
+  minus money received; unfillable sizes and bad fees.
+- `tests/test_oracle.py`: decoding of a made-up Pyth account built field by field; rejects partly
+  verified, wrong-asset or wrong-owner accounts.
+- `tests/test_app.py`: runs the page without a network: the shown cost equals the formula on the saved
+  snapshot, an oversized trade says "cannot fill", and the page works without the live price.
 - `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
   a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
   books. Still to add: a hand-worked example calculated by a team member.
@@ -85,7 +100,9 @@ pip install -r requirements.txt
 pytest
 streamlit run app.py
 ```
-Only saving new data needs Rust: `python snapshot.py`.
+This needs only Python (3.12 or later) and works on Windows, Mac or Linux. The live price needs an
+internet connection; everything else uses the saved snapshot. Only saving new data
+(`python snapshot.py`) needs Rust.
 New to Streamlit? [`docs/streamlit.md`](docs/streamlit.md) explains how an app works (the script
 reruns from top to bottom on every click), with caching, layout and deployment.
 

@@ -6,12 +6,11 @@ Order-book functions: price in USD per base unit (for example USD per SOL), quan
 base units, costs in USD. A book side is a list of (price, quantity) pairs, best price
 first: bids from high to low, asks from low to high.
 
-Black-Scholes functions (template starter, used by app.py until the new page replaces
-it): S and K in index points or dollars, r and sigma as decimals per year (0.05, not 5),
-T in years.
+Fees are fractions of traded notional: 0.00035 means 0.035%.
 """
 from collections.abc import Sequence
-from math import erf, exp, isclose, isfinite, log, sqrt
+from dataclasses import dataclass
+from math import isclose, isfinite
 
 Levels = Sequence[tuple[float, float]]
 
@@ -88,26 +87,49 @@ def to_bps(cost: float, notional: float) -> float:
     return cost / notional * 10_000
 
 
-def norm_cdf(x: float) -> float:
-    """Standard normal cumulative distribution function N(x)."""
-    return 0.5 * (1.0 + erf(x / sqrt(2.0)))
+def trading_fee(quantity: float, fill_price: float, fee_fraction: float) -> float:
+    """Exchange fee in USD on one trade: matched notional (quantity x fill price) x rate."""
+    _require_positive("quantity", quantity)
+    _require_positive("fill price", fill_price)
+    if not isfinite(fee_fraction) or fee_fraction < 0 or fee_fraction >= 1:
+        raise ValueError(f"fee must be a fraction between 0 and 1, got {fee_fraction}")
+    return quantity * fill_price * fee_fraction
 
 
-def bs_d1_d2(S: float, K: float, r: float, sigma: float, T: float) -> tuple[float, float]:
-    """Black-Scholes-Merton d1 and d2 (no dividends)."""
-    if S <= 0 or K <= 0 or sigma <= 0 or T <= 0:
-        raise ValueError("S, K, sigma and T must be positive")
-    d1 = (log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * sqrt(T))
-    return d1, d1 - sigma * sqrt(T)
+@dataclass(frozen=True)
+class RoundTripCost:
+    """Cost in USD of opening a position and closing it again, before funding."""
+
+    buy_slippage: float
+    sell_slippage: float
+    buy_fee: float
+    sell_fee: float
+    buy_price: float  # average fill price, USD per base unit
+    sell_price: float
+
+    @property
+    def total(self) -> float:
+        return self.buy_slippage + self.sell_slippage + self.buy_fee + self.sell_fee
 
 
-def bs_call(S: float, K: float, r: float, sigma: float, T: float) -> float:
-    """European call price under Black-Scholes-Merton (no dividends)."""
-    d1, d2 = bs_d1_d2(S, K, r, sigma, T)
-    return S * norm_cdf(d1) - K * exp(-r * T) * norm_cdf(d2)
+def round_trip_cost(
+    bids: Levels, asks: Levels, quantity: float, fee_fraction: float
+) -> RoundTripCost | None:
+    """Cost of buying and selling `quantity` base units against the same book.
 
-
-def bs_put(S: float, K: float, r: float, sigma: float, T: float) -> float:
-    """European put price under Black-Scholes-Merton (no dividends)."""
-    d1, d2 = bs_d1_d2(S, K, r, sigma, T)
-    return K * exp(-r * T) * norm_cdf(-d2) - S * norm_cdf(-d1)
+    The same total applies to a long (buy, then sell) and a short (sell, then buy), because
+    both legs use one snapshot. Funding is not included. Returns None if either side of the
+    book cannot fill the order.
+    """
+    buy_price = walk_book(asks, quantity, "buy")
+    sell_price = walk_book(bids, quantity, "sell")
+    if buy_price is None or sell_price is None:
+        return None
+    return RoundTripCost(
+        slippage_cost(bids, asks, quantity, "buy"),
+        slippage_cost(bids, asks, quantity, "sell"),
+        trading_fee(quantity, buy_price, fee_fraction),
+        trading_fee(quantity, sell_price, fee_fraction),
+        buy_price,
+        sell_price,
+    )

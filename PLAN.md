@@ -17,13 +17,22 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
   runs it and saves dated CSVs. The app will read saved snapshots.
 - 2026-12-01: crossed or locked books are not priced; `snapshot.py` reads again (SOL needed 6 reads).
 - 2026-12-01: Phoenix base taker fee 0.035% (on-chain field, matches the docs fee page).
+- 2026-12-01: Jupiter test passed outside the repo. Program `PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu`
+  publishes its account layout (Anchor IDL) on-chain; SOL, BTC, ETH and USDC custody accounts decode
+  in Python. Fee parameters match the examples in https://docs.jup.ag/user-docs/trade/perps/fees
+  (base 6 bps, linear and additive price impact, jump-rate borrow curve; shorts use USDC custody).
+  Decoded `debt` appears scaled by 1e9: inferred from a utilization match, not documented.
+- 2026-12-01: **the app must run on any computer**, so running it needs only Python. Rust is only
+  used to save new Phoenix snapshots, for now.
+- 2026-12-01: live SOL/USD at the top of the page, from Pyth price accounts (`oracle.py`).
+- 2026-12-01: first page (Phoenix only, no funding) replaced the Black-Scholes starter.
 
 ## Next steps
-1. Done: repo setup; order-book cost formulas and tests.
-2. Done: on-chain Phoenix reader, first snapshot.
-3. Test Jupiter Perps accounts on-chain (a second venue is needed for any comparison).
-4. Fees, funding cost, break-even hours and tests.
-5. Streamlit page (replaces the Black-Scholes starter; remove its code and test then).
+1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.
+2. Team reviews the page.
+3. Jupiter reader in Python, dated snapshot, fee, price impact and borrow formulas, tests.
+4. Funding cost, holding period, break-even hours, venue comparison.
+5. Rewrite the Phoenix reader in Python so saving or refreshing data also runs anywhere.
 6. README, critic review, deploy.
 
 ## Open questions
@@ -32,6 +41,7 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 - Funding history needs repeated readings or transaction events. Confirm the sign. Docs say payments
   use the index price and 1/8 of the 8-hour rate.
 - Publishing decoded on-chain data: confirm with the instructor.
-- Jupiter: a decoder we are licensed to use, price impact formula, borrow units.
+- Jupiter: confirm the `debt` scale; choose the recent-imbalance assumption for the additive fee;
+  the on-chain IDL states no license.
 - Hand-worked order-book example from a team member (test reference).
 - Teammates' names and GitHub usernames.
