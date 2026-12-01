@@ -9,9 +9,9 @@ rather than repeating them in this file.
 
 ## Commands
 
-The app must run on any computer: running it may need only Python. Dependencies live in `.venv` (git-ignored). CI runs `pytest -q` on Python 3.12 on every push and
-pull request, so avoid syntax or library features newer than 3.12. The app needs no build step and there is no linter; the Rust reader (Rust 1.89+) is
-built by cargo when first run.
+The app must run on any computer: running it needs only Python. Dependencies live in `.venv`
+(git-ignored). CI runs `pytest -q` on Python 3.12 (and the optional Rust tests) on every push and pull
+request, so avoid syntax or library features newer than 3.12. There is no build step or linter.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
@@ -20,8 +20,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first tim
 .venv/bin/pytest "tests/test_orderbook.py::test_rejects_bad_quantity" # one test
 .venv/bin/pytest -k round_trip                                       # tests matching a name
 .venv/bin/streamlit run app.py                                       # app at http://localhost:8501
-.venv/bin/python snapshot.py                                         # save today's on-chain data (cargo)
-cargo test --locked --manifest-path phoenix_reader/Cargo.toml        # Rust decoder tests
+.venv/bin/python snapshot.py                                         # save today's on-chain data
+cargo test --locked --manifest-path phoenix_reader/Cargo.toml        # optional: Rust decoder, only for regenerating fixtures
 ```
 
 `pytest.ini` puts the repo root on the import path, so tests use `from pricing import ...`.
@@ -36,20 +36,20 @@ questions; read it first.
 Total cost = entry and exit slippage + entry and exit fees + funding or borrow cost over the holding
 period. Data flows one way:
 
-- `phoenix_reader/` (Rust) downloads Phoenix accounts, decodes them with the MIT crate
-  `phoenix-rise-accounts`, merges resting orders with spline quotes and prints JSON.
-- `venues.py` runs the reader and converts its output to `Book` and `MarketState`.
-- `snapshot.py` saves dated files in `data/`, so the app and tests work without the network.
-- `jupiter.py` (standard library only) decodes Jupiter custody accounts into `JupiterMarket`.
-- `rpc.py` is the one RPC call used by `oracle.py` and `jupiter.py`.
+- `rpc.py` is the one RPC call (plus a retry gate). `phoenix.py`, `jupiter.py` and `oracle.py`
+  read and decode accounts with the standard library only; `live.py` combines the price and
+  Jupiter into one request per second.
+- `venues.py` holds the `Book` and `MarketState` shapes. `snapshot.py` saves and loads dated files in
+  `data/`, so the page and tests work without the network.
 - `pricing.py` holds pure cost formulas.
-- `app.py` is the UI only: costs come from the newest saved snapshot.
-- `oracle.py` (standard library only) reads the live SOL/USD price from Pyth accounts. It is the one
-  live read in the page; `tests/test_app.py` replaces it so tests need no network.
+- `app.py` is the UI only. Live mode reads through `live.py`; the page falls back to the last usable
+  reading, then to the newest snapshot. `tests/test_app.py` replaces `live` so tests need no network.
+- `phoenix_reader/` (Rust, optional) uses Phoenix's own decoder. It produced the expected values in
+  `tests/fixtures/phoenix_accounts_*.json.gz`, which `tests/test_phoenix.py` compares the Python
+  reader against. It is not needed to run the app.
 
-**Current state:** the page shows Phoenix round-trip cost (slippage and fees) and the live price.
-Jupiter's reader and formulas exist but are not on the page. Phoenix funding cost and the venue
-comparison do not exist yet.
+**Current state:** live page with SOL price, Phoenix and Jupiter fees and slippage, and fallbacks.
+Funding and borrow costs over a holding period and a ranking do not exist yet.
 
 ## Conventions that span files
 

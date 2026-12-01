@@ -262,3 +262,25 @@ def borrow_cost(size_usd: float, hourly_rate: float, hours: float) -> float:
         raise ValueError("hourly rate and hours cannot be negative")
     return size_usd * hourly_rate * hours
 
+
+@dataclass(frozen=True)
+class JupiterRoundTrip:
+    """Fees of opening and closing one Jupiter position, before borrow fees."""
+
+    opening: TradeFee
+    closing: TradeFee
+
+    @property
+    def total_usd(self) -> float:
+        return self.opening.total_usd + self.closing.total_usd
+
+
+def jupiter_round_trip(
+    size_usd: float, direction: str, params: JupiterFeeParams, imbalance_usd: float
+) -> JupiterRoundTrip:
+    """Open at today's imbalance, close later assuming no other recent trades (imbalance 0)."""
+    return JupiterRoundTrip(
+        jupiter_trade_fee(size_usd, direction, "open", params, imbalance_usd),
+        jupiter_trade_fee(size_usd, direction, "close", params, 0.0),
+    )
+

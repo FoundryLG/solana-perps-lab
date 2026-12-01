@@ -2,15 +2,13 @@
 
 Run:  python snapshot.py
 
-Saves today's Jupiter settings (Python only) and Phoenix books and market state (needs
-cargo; skipped without it).
+Saves today's Jupiter settings and Phoenix books and market state. Python only.
 
 Each Phoenix market is read until its book is not crossed (see venues.Book.is_crossed), and
 the number of reads is saved with it. The saved books therefore leave out moments when
 spline quotes overlap.
 """
 import csv
-import shutil
 import time
 from collections.abc import Callable
 from dataclasses import asdict, fields
@@ -19,7 +17,8 @@ from pathlib import Path
 
 from jupiter import JupiterMarket, fetch_jupiter
 from pricing import JupiterFeeParams
-from venues import MARKETS, Book, Level, MarketState, fetch_phoenix
+import phoenix
+from venues import MARKETS, Book, Level, MarketState
 
 DATA_DIR = Path(__file__).parent / "data"
 BOOK_FIELDS = [
@@ -46,15 +45,15 @@ STATE_FIELDS = [
 
 def read_uncrossed(
     symbol: str,
-    fetch: Callable = fetch_phoenix,
+    fetch: Callable = phoenix.fetch_book,
     max_attempts: int = 30,
     pause_seconds: float = 1.0,
-) -> tuple[Book, MarketState, int]:
-    """Read one market until its book is not crossed. Also returns the number of reads."""
+) -> tuple[Book, float, int]:
+    """Read one market until its book is not crossed: (book, taker fee, number of reads)."""
     for attempt in range(1, max_attempts + 1):
-        [(book, state)] = fetch((symbol,))
+        book, taker_fee = fetch(symbol)
         if not book.is_crossed:
-            return book, state, attempt
+            return book, taker_fee, attempt
         if attempt < max_attempts:
             time.sleep(pause_seconds)  # also respects the public RPC server's rate limits
     raise RuntimeError(f"{symbol} book was crossed in all {max_attempts} reads")
@@ -76,6 +75,13 @@ def latest_snapshot(data_dir: Path = DATA_DIR) -> tuple[Path, Path]:
         if state_path.exists():
             return book_path, state_path
     raise FileNotFoundError("no saved snapshot in data/: run python snapshot.py")
+
+
+def latest_jupiter_snapshot(data_dir: Path = DATA_DIR) -> Path:
+    paths = sorted(data_dir.glob("jupiter_custody_*.csv"))
+    if not paths:
+        raise FileNotFoundError("no saved Jupiter snapshot in data/: run python snapshot.py")
+    return paths[-1]
 
 
 def _read(path: Path, symbol: str) -> list[dict]:
@@ -188,13 +194,11 @@ def save_phoenix_today(today: str) -> None:
     if book_path.exists() or state_path.exists():
         print("Phoenix: already saved today. Nothing changed.")
         return
-    if shutil.which("cargo") is None:
-        print("Phoenix: skipped, because saving it needs Rust (cargo).")
-        return
     # Read everything first, so a failed request leaves no half-saved snapshot.
     readings = [read_uncrossed(symbol) for symbol in MARKETS]
+    states = phoenix.fetch_market_states({book.symbol: fee for book, fee, _ in readings})
     save_books(book_path, [(book, attempts) for book, _, attempts in readings])
-    save_market_states(state_path, [state for _, state, _ in readings])
+    save_market_states(state_path, states)
     for book, _, attempts in readings:
         print(f"{book.symbol}: slot {book.slot}, uncrossed on read {attempts}")
     print(f"Saved {book_path.name} and {state_path.name}")

@@ -20,8 +20,26 @@ const PUBLIC_RPC: &str = "https://api.mainnet-beta.solana.com";
 /// price in ticks -> (resting order lots, spline lots)
 type Levels = BTreeMap<u64, (u64, u64)>;
 
+/// Accounts saved earlier as {"slot": N, "accounts": {"<address>": "<base64>"}}, so the same
+/// bytes can be decoded by another program. Set PHOENIX_ACCOUNTS_FILE to use one.
+fn fetch_saved(path: &str, keys: &[Pubkey]) -> Result<(u64, Vec<Vec<u8>>), Box<dyn Error>> {
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let slot = saved["slot"].as_u64().ok_or("saved file has no slot")?;
+    let mut accounts = Vec::new();
+    for key in keys {
+        let data = saved["accounts"][key.to_string()]
+            .as_str()
+            .ok_or_else(|| format!("saved file has no account {key}"))?;
+        accounts.push(STANDARD.decode(data)?);
+    }
+    Ok((slot, accounts))
+}
+
 /// One getMultipleAccounts call, so all returned accounts come from the same slot.
 fn fetch(url: &str, keys: &[Pubkey]) -> Result<(u64, Vec<Vec<u8>>), Box<dyn Error>> {
+    if let Ok(path) = std::env::var("PHOENIX_ACCOUNTS_FILE") {
+        return fetch_saved(&path, keys);
+    }
     let names: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": "getMultipleAccounts",
         "params": [names, {"encoding": "base64", "commitment": "confirmed"}]});

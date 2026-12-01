@@ -30,21 +30,24 @@ For a given market, side, position size and holding period, which Solana perpetu
 Jupiter's values are decoded by `jupiter.py` (Python only). Utilization and borrow rates are
 **computed** from stored values with the documented formula; fee settings and positions are observed.
 
-The Phoenix data is read straight from the blockchain, without Phoenix's API or website. It is decoded by
-`phoenix_reader/`, which uses the MIT-licensed crate `phoenix-rise-accounts` from Phoenix's
-[Rise SDK](https://github.com/Ellipsis-Labs/rise-public). Run `python snapshot.py` to save a new
-dated snapshot (needs [Rust](https://rustup.rs)). The public RPC server is rate limited and not meant
-for production traffic ([Solana docs](https://solana.com/docs/references/clusters)).
+The Phoenix data is read straight from the blockchain, without Phoenix's API or website. It is
+decoded by `phoenix.py` (Python only), following the layouts in the MIT-licensed decoder in Phoenix's
+[Rise SDK](https://github.com/Ellipsis-Labs/rise-public). Run `python snapshot.py` to save a new dated
+snapshot. The public RPC server is rate limited and not meant for production traffic
+([Solana docs](https://solana.com/docs/references/clusters)).
 
-The live SOL/USD price at the top of the page is not saved. It is read every few seconds from
-[Pyth](https://github.com/pyth-network/pyth-crosschain) price accounts on Solana, through the same
-public RPC server, and is for reference only: costs use the saved snapshot.
+**Live data on the page** is not saved. One request per second reads the SOL/USD price from
+[Pyth](https://github.com/pyth-network/pyth-crosschain) price accounts, Jupiter's settings and Solana's
+clock together. A Phoenix book (about 1.6 MB) is read every 5 seconds for the selected market. If the
+server fails, the page keeps the last usable reading and waits longer between tries, and if there is
+none it shows the saved snapshot, saying so. Choose "Saved snapshot" for fixed numbers.
 
 How to read it:
 - Spline quantity ignores each provider's risk limits, so depth is an **upper bound**. In this
   snapshot splines were most of the visible depth.
 - A market is read again while its best bid is at or above its best ask, and `read_attempts`
-  records how many reads it took. The saved books leave those moments out.
+  records how many reads it took. The saved books leave those moments out. On 2026-12-01 the SOL book
+  overlapped in 38 of 40 live reads (BTC 0 of 8, ETH 1 of 8), so a live SOL book is often unavailable.
 - Times are when our computer read the accounts. The slot is Solana's own ordering.
 
 - Save market data as dated files, for example `cboe_spx-options_2026-10-20.csv`, and show the date
@@ -100,16 +103,21 @@ Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_jupiter.py`: Jupiter's documented worked examples (base, linear, additive and borrow fees);
   by-hand imbalance and curve points; account decoding compared with a second decoder on real account
   bytes; parameters compared with those printed in the docs.
-- `tests/test_app.py`: runs the page without a network: the shown cost equals the formula on the saved
-  snapshot, an oversized trade says "cannot fill", and the page works without the live price.
+- `tests/test_phoenix.py`: the Python reader gives the same books, fees and funding totals as Phoenix's
+  Rust decoder on the same real account bytes; Phoenix's documented spline example; resting orders built
+  byte by byte; address derivation against the Solana CLI.
+- `tests/test_live.py`: one request gives price and Jupiter; a bad part does not hide a good part; the
+  retry wait doubles after failures and resets.
+- `tests/test_app.py`: runs the page without a network: shown costs equal the formulas, the saved and
+  last-usable fallbacks, an oversized trade is refused on both venues, and the assumptions are shown.
 - `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
   a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
   books. Still to add: a hand-worked example calculated by a team member.
-- `tests/test_venues.py`: conversion of the decoder's output (made-up inputs; Phoenix's documented fee
-  example; a unit conversion worked by hand), crossed books, save and reload, and checks on the saved
-  snapshots (books ordered and uncrossed, fee equal to the documented base fee).
-- `cargo test --locked --manifest-path phoenix_reader/Cargo.toml`: spline price levels match the
-  example in Phoenix's spline liquidity docs.
+- `tests/test_venues.py`: invalid books are rejected, crossed books are flagged, save and reload, and
+  checks on the saved snapshots (books ordered and uncrossed, fee equal to the documented base fee).
+- `cargo test --locked --manifest-path phoenix_reader/Cargo.toml` (optional): the Rust program that
+  produced the expected values in `tests/fixtures/` reproduces Phoenix's spline example. Rust is only
+  needed to regenerate that fixture.
 
 The agent skill in `.agents/skills/check-the-numbers/` tells coding agents how to add checks like these.
 
@@ -121,9 +129,8 @@ pip install -r requirements.txt
 pytest
 streamlit run app.py
 ```
-This needs only Python (3.12 or later) and works on Windows, Mac or Linux. The live price needs an
-internet connection; everything else uses the saved snapshot. Only saving new data
-(`python snapshot.py`) needs Rust.
+This needs only Python (3.12 or later) and works on Windows, Mac or Linux. Live data needs an
+internet connection; "Saved snapshot" works offline. No Rust or Solana tools are needed.
 New to Streamlit? [`docs/streamlit.md`](docs/streamlit.md) explains how an app works (the script
 reruns from top to bottom on every click), with caching, layout and deployment.
 

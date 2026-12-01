@@ -12,8 +12,6 @@ import struct
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from rpc import get_multiple_accounts
-
 SOL_USD_FEED_ID = bytes.fromhex("ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d")
 # Shard 0 price account of each push oracle program -> the program that must own it
 SOL_USD_ACCOUNTS = {
@@ -67,9 +65,3 @@ def newest_price(accounts: list[dict | None]) -> OraclePrice:
     if not prices:
         raise ValueError("no usable SOL price: " + "; ".join(problems))
     return max(prices, key=lambda p: p.publish_time_utc)
-
-
-def fetch_sol_price(timeout_seconds: float = 10.0) -> OraclePrice:
-    """Read the current price."""
-    _, accounts = get_multiple_accounts(list(SOL_USD_ACCOUNTS), timeout_seconds)
-    return newest_price(accounts)
