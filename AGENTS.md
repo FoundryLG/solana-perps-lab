@@ -8,7 +8,7 @@ and current. When an agent makes the same mistake twice, add a rule here.
 - Teams have 3-5 students. Each member needs at least one own-account commit visible on GitHub.
 - Read RUBRIC.md for assessment criteria. Do not alter it to improve a score.
 - MSF 8615 Derivatives (Villanova) student team project, built with Streamlit.
-- App: For a given market, side, position size and holding period, which Solana perpetual futures venue (Pacifica, Phoenix or Jupiter Perps) costs least to enter, hold and exit?
+- App: For a given market, side, position size and holding period, which Solana perpetual futures venue (Phoenix or Jupiter Perps) costs least to enter, hold and exit?
 - Users: classmates and recruiters. Explain every result in plain English on screen.
 
 ## Structure

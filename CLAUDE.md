@@ -10,7 +10,8 @@ rather than repeating them in this file.
 ## Commands
 
 Dependencies live in `.venv` (git-ignored). CI runs `pytest -q` on Python 3.12 on every push and
-pull request, so avoid syntax or library features newer than 3.12. There is no build or lint step.
+pull request, so avoid syntax or library features newer than 3.12. The app needs no build step and there is no linter; the Rust reader (Rust 1.89+) is
+built by cargo when first run.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
@@ -19,41 +20,48 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # first tim
 .venv/bin/pytest "tests/test_orderbook.py::test_rejects_bad_quantity" # one test
 .venv/bin/pytest -k round_trip                                       # tests matching a name
 .venv/bin/streamlit run app.py                                       # app at http://localhost:8501
+.venv/bin/python snapshot.py                                         # save today's on-chain data (cargo)
+cargo test --locked --manifest-path phoenix_reader/Cargo.toml        # Rust decoder tests
 ```
 
 `pytest.ini` puts the repo root on the import path, so tests use `from pricing import ...`.
 
 ## Architecture
 
-The app compares the cost of entering, holding and exiting a perpetual futures position on Pacifica,
-Phoenix and Jupiter Perps (SOL, BTC, ETH). It only reads public data: no wallet, keys, orders or
-on-chain program. `PLAN.md` holds the current step, decisions and open questions; read it first.
+The app compares the cost of entering, holding and exiting a perpetual futures position on Phoenix
+and Jupiter Perps (SOL, BTC, ETH). Data comes **only from Solana accounts** through an RPC server:
+no venue APIs, wallet, keys or transactions. `PLAN.md` holds the current step, decisions and open
+questions; read it first.
 
 Total cost = entry and exit slippage + entry and exit fees + funding or borrow cost over the holding
 period. Data flows one way:
 
-- `venues.py` fetches each venue and normalizes it to one shape (book, hourly rates, fees).
-- `snapshot.py` saves dated files in `data/`, so the app and tests work without live APIs.
+- `phoenix_reader/` (Rust) downloads Phoenix accounts, decodes them with the MIT crate
+  `phoenix-rise-accounts`, merges resting orders with spline quotes and prints JSON.
+- `venues.py` runs the reader and converts its output to `Book` and `MarketState`.
+- `snapshot.py` saves dated files in `data/`, so the app and tests work without the network.
 - `pricing.py` holds pure cost formulas.
-- `app.py` is the UI only, with a choice of saved snapshot or live data.
+- `app.py` is the UI only and will read saved snapshots.
 
-**Current state:** `pricing.py` has the order-book functions. `venues.py` and `snapshot.py` do not
-exist yet, and `app.py` is still the template's Black-Scholes starter. The `bs_*` functions and
-`tests/test_pricing.py` stay until the new page replaces that starter.
+**Current state:** order-book functions, the Phoenix reader and a first snapshot exist. Jupiter, fee
+and funding costs do not, and `app.py` is still the template's Black-Scholes starter. The `bs_*`
+functions and `tests/test_pricing.py` stay until the new page replaces that starter.
 
 ## Conventions that span files
 
-- A book side is a list of `(price, quantity)` pairs, best price first, with quantity in base units.
+- `pricing.py` takes a book side as `(price, quantity)` pairs, best price first (`Book.pairs`).
 - A book that cannot fill the whole order gives `None`, which the app must show as "cannot fill".
   Never report a partial fill's cost. Invalid input raises `ValueError`.
-- Venues publish funding and borrow rates per hour, in differing units (fraction or percent).
-  Convert at the `venues.py` boundary and state the unit in the docstring. `AGENTS.md` asks for
-  annual decimals and time in years, so make any hourly quantity explicit in its name.
+- A locked or crossed Phoenix book (`Book.is_crossed`) is not priced: overlapping spline quotes are
+  repriced by an unpublished method.
+- Spline quantity ignores trader risk limits, so depth is an upper bound. Say so wherever shown.
+- Funding is a running total in USD per base unit; a cost needs two readings. `AGENTS.md` asks for
+  annual decimals and time in years, so make any per-interval quantity explicit in its name.
 - Jupiter Perps has no order book or funding rate: it charges fees plus an hourly borrow fee. Until
-  its price impact formula is confirmed from official docs, show its total as a lower bound and
-  leave it out of the "cheapest venue" pick.
-- Phoenix funding is `fundingAmountPerUnit / markPrice`. Do not use its `fundingRate` field, whose
-  scale differs by market.
+  its price impact formula is confirmed, show its total as a lower bound and leave it out of the
+  "cheapest venue" pick.
+- Do not call venue APIs. Phoenix's terms restrict automated access to its services, and Jupiter's
+  API license bars sharing its data.
 
 ## Review helpers outside `.claude/`
 

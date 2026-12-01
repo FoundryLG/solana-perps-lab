@@ -10,7 +10,7 @@ MSF 8615 Derivatives, Villanova University · Team: [names]
 > Then replace every [bracketed] placeholder below and delete this note.
 
 ## The question
-For a given market, side, position size and holding period, which Solana perpetual futures venue (Pacifica, Phoenix or Jupiter Perps) costs least to enter, hold and exit?
+For a given market, side, position size and holding period, which Solana perpetual futures venue (Phoenix or Jupiter Perps) costs least to enter, hold and exit?
 
 *In development. `app.py` still shows the template's Black-Scholes starter example.*
 
@@ -23,7 +23,21 @@ For a given market, side, position size and holding period, which Solana perpetu
 
 | File in `data/` | Source | Date and time saved | Terms of use: can it be public? |
 |---|---|---|---|
-| | | | |
+| `phoenix_book_2026-12-01.csv` | Phoenix accounts on Solana mainnet, read through the public RPC server: SOL, BTC, ETH order books, resting and spline quantity per price | 2026-12-01, UTC time and Solana slot on each row | Public blockchain data; our reading is that it can be published, not yet confirmed |
+| `phoenix_market_2026-12-01.csv` | Same accounts: base taker fee and funding running total | 2026-12-01 | Same as above |
+
+The data is read straight from the blockchain, without Phoenix's API or website. It is decoded by
+`phoenix_reader/`, which uses the MIT-licensed crate `phoenix-rise-accounts` from Phoenix's
+[Rise SDK](https://github.com/Ellipsis-Labs/rise-public). Run `python snapshot.py` to save a new
+dated snapshot (needs [Rust](https://rustup.rs)). The public RPC server is rate limited and not meant
+for production traffic ([Solana docs](https://solana.com/docs/references/clusters)).
+
+How to read it:
+- Spline quantity ignores each provider's risk limits, so depth is an **upper bound**. In this
+  snapshot splines were most of the visible depth.
+- A market is read again while its best bid is at or above its best ask, and `read_attempts`
+  records how many reads it took. The saved books leave those moments out.
+- Times are when our computer read the accounts. The slot is Solana's own ordering.
 
 - Save market data as dated files, for example `cboe_spx-options_2026-10-20.csv`, and show the date
   on screen.
@@ -38,6 +52,15 @@ price is the quantity-weighted average of the prices used. Slippage cost in USD 
 the average of the best bid and ask on the same venue. It includes half the spread. If the visible
 depth cannot fill the whole order, no cost is reported.
 
+Each Phoenix price level adds resting limit orders and spline quotes. Spline quotes from different
+providers can overlap; Phoenix then moves them to
+[slide prices](https://docs.phoenix.trade/phoenix/matching-engine/spline-liquidity) before matching.
+We found no published method for those prices, so an overlapping book is not priced.
+
+**Funding data** (read, cost not built yet). The account stores a running total of funding in USD per
+base unit. The change between two readings is what one unit paid in between. A rising total meaning
+longs pay is our inference and still to be confirmed.
+
 **Not built yet:** trading fees, funding and borrow costs, and the venue comparison.
 
 ## Tests
@@ -46,6 +69,11 @@ Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
   a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
   books. Still to add: a hand-worked example calculated by a team member.
+- `tests/test_venues.py`: conversion of the decoder's output (made-up inputs; Phoenix's documented fee
+  example; a unit conversion worked by hand), crossed books, save and reload, and checks on the saved
+  snapshots (books ordered and uncrossed, fee equal to the documented base fee).
+- `cargo test --locked --manifest-path phoenix_reader/Cargo.toml`: spline price levels match the
+  example in Phoenix's spline liquidity docs.
 
 The agent skill in `.agents/skills/check-the-numbers/` tells coding agents how to add checks like these.
 
@@ -57,6 +85,7 @@ pip install -r requirements.txt
 pytest
 streamlit run app.py
 ```
+Only saving new data needs Rust: `python snapshot.py`.
 New to Streamlit? [`docs/streamlit.md`](docs/streamlit.md) explains how an app works (the script
 reruns from top to bottom on every click), with caching, layout and deployment.
 

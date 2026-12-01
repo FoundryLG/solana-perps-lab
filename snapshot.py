@@ -1,0 +1,157 @@
+"""Save and load dated market data files in data/.
+
+Run:  python snapshot.py        (saves today's Phoenix books and market state; needs cargo)
+
+Each market is read until its book is not crossed (see venues.Book.is_crossed), and the
+number of reads is saved with it. The saved books therefore leave out moments when spline
+quotes overlap.
+"""
+import csv
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from venues import MARKETS, Book, Level, MarketState, fetch_phoenix
+
+DATA_DIR = Path(__file__).parent / "data"
+BOOK_FIELDS = [
+    "symbol",
+    "side",
+    "price_usd",
+    "resting_quantity_base",
+    "spline_quantity_base",
+    "slot",
+    "time_utc",
+    "read_attempts",
+]
+STATE_FIELDS = [
+    "symbol",
+    "slot",
+    "time_utc",
+    "taker_fee_fraction",
+    "cumulative_funding_usd_per_unit",
+    "funding_interval_seconds",
+    "interval_start_utc",
+    "last_funding_update_utc",
+]
+
+
+def read_uncrossed(
+    symbol: str,
+    fetch: Callable = fetch_phoenix,
+    max_attempts: int = 30,
+    pause_seconds: float = 1.0,
+) -> tuple[Book, MarketState, int]:
+    """Read one market until its book is not crossed. Also returns the number of reads."""
+    for attempt in range(1, max_attempts + 1):
+        [(book, state)] = fetch((symbol,))
+        if not book.is_crossed:
+            return book, state, attempt
+        if attempt < max_attempts:
+            time.sleep(pause_seconds)  # also respects the public RPC server's rate limits
+    raise RuntimeError(f"{symbol} book was crossed in all {max_attempts} reads")
+
+
+def _write(path: Path, fields: list[str], rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Mode "x" refuses to overwrite: a dated snapshot never changes once saved.
+    with path.open("x", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _read(path: Path, symbol: str) -> list[dict]:
+    with path.open(newline="") as file:
+        rows = [row for row in csv.DictReader(file) if row["symbol"] == symbol]
+    if not rows:
+        raise ValueError(f"{path.name} has no {symbol} data")
+    return rows
+
+
+def save_books(path: Path, books: list[tuple[Book, int]]) -> None:
+    """books is a list of (Book, read_attempts)."""
+    rows = [
+        {
+            "symbol": book.symbol,
+            "side": side,
+            "price_usd": level.price,
+            "resting_quantity_base": level.resting_quantity,
+            "spline_quantity_base": level.spline_quantity,
+            "slot": book.slot,
+            "time_utc": book.time_utc.isoformat(),
+            "read_attempts": attempts,
+        }
+        for book, attempts in books
+        for side, levels in (("bid", book.bids), ("ask", book.asks))
+        for level in levels
+    ]
+    _write(path, BOOK_FIELDS, rows)
+
+
+def load_book(path: Path, symbol: str) -> Book:
+    """Read one book back. The venue is the first part of the file name."""
+    rows = _read(path, symbol)
+    bids, asks = (
+        [
+            Level(
+                float(r["price_usd"]),
+                float(r["resting_quantity_base"]),
+                float(r["spline_quantity_base"]),
+            )
+            for r in rows
+            if r["side"] == side
+        ]
+        for side in ("bid", "ask")
+    )
+    venue = path.name.split("_")[0]
+    time_utc = datetime.fromisoformat(rows[0]["time_utc"])
+    return Book(venue, symbol, bids, asks, int(rows[0]["slot"]), time_utc)
+
+
+def save_market_states(path: Path, states: list[MarketState]) -> None:
+    rows = []
+    for state in states:
+        row = {field: getattr(state, field) for field in STATE_FIELDS}
+        for field, value in row.items():
+            if isinstance(value, datetime):
+                row[field] = value.isoformat()
+        rows.append(row)
+    _write(path, STATE_FIELDS, rows)
+
+
+def load_market_state(path: Path, symbol: str) -> MarketState:
+    row = _read(path, symbol)[0]
+    return MarketState(
+        path.name.split("_")[0],
+        symbol,
+        int(row["slot"]),
+        datetime.fromisoformat(row["time_utc"]),
+        float(row["taker_fee_fraction"]),
+        float(row["cumulative_funding_usd_per_unit"]),
+        int(row["funding_interval_seconds"]),
+        datetime.fromisoformat(row["interval_start_utc"]),
+        datetime.fromisoformat(row["last_funding_update_utc"]),
+    )
+
+
+def main() -> None:
+    today = datetime.now(UTC).date().isoformat()  # file names use the UTC date
+    book_path = DATA_DIR / f"phoenix_book_{today}.csv"
+    state_path = DATA_DIR / f"phoenix_market_{today}.csv"
+    existing = [path.name for path in (book_path, state_path) if path.exists()]
+    if existing:
+        raise SystemExit(f"Already saved today: {', '.join(existing)}. Nothing changed.")
+
+    # Read everything first, so a failed request leaves no half-saved snapshot.
+    readings = [read_uncrossed(symbol) for symbol in MARKETS]
+    save_books(book_path, [(book, attempts) for book, _, attempts in readings])
+    save_market_states(state_path, [state for _, state, _ in readings])
+    for book, _, attempts in readings:
+        print(f"{book.symbol}: slot {book.slot}, uncrossed on read {attempts}")
+    print(f"Saved {book_path.name} and {state_path.name}")
+
+
+if __name__ == "__main__":
+    main()
