@@ -14,6 +14,7 @@ from venues import Book
 
 _context_backoff = Backoff(base_seconds=2)
 _book_backoff = Backoff(base_seconds=5)
+_funding_backoff = Backoff(base_seconds=5)
 
 
 @dataclass(frozen=True)
@@ -51,3 +52,9 @@ def fetch_context() -> LiveContext:
 def fetch_book(symbol: str) -> tuple[Book, float]:
     """Phoenix book (about 1.6 MB) and taker fee of one market."""
     return _book_backoff.run(lambda: phoenix.fetch_book(symbol))
+
+
+def fetch_funding(symbol: str, index_price_usd: float) -> float:
+    """Projected Phoenix funding in USD per base unit per hour (positive: longs pay)."""
+    return _funding_backoff.run(lambda: phoenix.fetch_funding(symbol, index_price_usd))
+

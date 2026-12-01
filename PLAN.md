@@ -45,8 +45,8 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.
 2. Done: Python Phoenix reader, live page (price + Jupiter 1 s, Phoenix 5 s), fallbacks, overlap range (B).
 3. Done: `jupiter.py`, first Jupiter snapshot, fee, price impact and borrow formulas, tests.
-4. Funding cost, holding period, break-even hours, venue comparison.
-5. Check the overlap range against a real Phoenix trade, if the team can place one.
+4. Done: holding time, Phoenix funding projection, Jupiter borrow cost, comparison and break-even.
+5. Check the overlap range and the funding projection against real data/trades.
 6. README, critic review, deploy.
 
 - 2026-12-01: live finding: SOL book overlapped in 38 of 40 reads, BTC 0 of 8, ETH 1 of 8. Reading again
@@ -54,6 +54,11 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 
 - 2026-12-01: overlapping Phoenix books are priced as a range (option B): low = one-tick spread centred on
   the overlap, high = taker side pushed one tick beyond it. Snapshots keep an overlapping book after 5 reads.
+
+- 2026-12-01: projection checked against the real 22:00 UTC settlement: predicted = realized for SOL, BTC, ETH
+  (all in the baseline regime; a large-premium hour is untested).
+- 2026-12-01: Phoenix funding = projection of the current hour from the on-chain accumulator (`funding.py`,
+  a port of Phoenix's Rust projection), held constant over the holding time. Jupiter borrow rate held constant.
 
 ## Open questions
 - Spline depth ignores risk limits (upper bound). Apply them, or show resting-only as a lower bound?

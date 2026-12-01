@@ -2,7 +2,7 @@
 
 Run:  python snapshot.py
 
-Saves today's Jupiter settings and Phoenix books and market state. Python only.
+Saves today's Jupiter settings and Phoenix books, market state and funding. Python only.
 
 Each Phoenix market is read up to 5 times until its book is not crossed (see
 venues.Book.is_crossed); the number of reads is saved with it. A book that is still crossed is
@@ -18,6 +18,7 @@ from pathlib import Path
 from jupiter import JupiterMarket, fetch_jupiter
 from pricing import JupiterFeeParams
 import phoenix
+from funding import FundingState, projected_usd_per_unit_per_hour
 from venues import MARKETS, Book, Level, MarketState
 
 DATA_DIR = Path(__file__).parent / "data"
@@ -166,6 +167,44 @@ def load_market_state(path: Path, symbol: str) -> MarketState:
     )
 
 
+FUNDING_FIELDS = ["symbol", "slot", "time_utc", "index_price_usd", "quote_decimals", "base_lot_decimals"] + [
+    field.name for field in fields(FundingState)
+]
+
+
+def save_funding(
+    path: Path, rows: list[tuple[str, int, datetime, float, int, int, FundingState]]
+) -> None:
+    """rows are (symbol, slot, time, index price in USD, quote decimals, base lot decimals, state)."""
+    _write(
+        path,
+        FUNDING_FIELDS,
+        [
+            {"symbol": symbol, "slot": slot, "time_utc": time_utc.isoformat(),
+             "index_price_usd": index_price, "quote_decimals": quote_decimals,
+             "base_lot_decimals": base_decimals, **asdict(state)}
+            for symbol, slot, time_utc, index_price, quote_decimals, base_decimals, state in rows
+        ],
+    )
+
+
+def saved_funding_per_hour(path: Path, symbol: str) -> tuple[float, datetime]:
+    """(projected funding in USD per base unit per hour, time it was read), from a saved file."""
+    row = _read(path, symbol)[0]
+    state = FundingState(**{f.name: int(row[f.name]) for f in fields(FundingState)})
+    rate = projected_usd_per_unit_per_hour(
+        state, float(row["index_price_usd"]), int(row["quote_decimals"]), int(row["base_lot_decimals"])
+    )
+    return rate, datetime.fromisoformat(row["time_utc"])
+
+
+def latest_funding_snapshot(data_dir: Path = DATA_DIR) -> Path:
+    paths = sorted(data_dir.glob("phoenix_funding_*.csv"))
+    if not paths:
+        raise FileNotFoundError("no saved funding snapshot in data/: run python snapshot.py")
+    return paths[-1]
+
+
 PARAM_FIELDS = [field.name for field in fields(JupiterFeeParams)]
 JUPITER_FIELDS = [
     field.name for field in fields(JupiterMarket) if field.name != "params"
@@ -212,6 +251,23 @@ def save_phoenix_today(today: str) -> None:
     print(f"Saved {book_path.name} and {state_path.name}")
 
 
+def save_funding_today(today: str) -> None:
+    path = DATA_DIR / f"phoenix_funding_{today}.csv"
+    if path.exists():
+        print("Phoenix funding: already saved today. Nothing changed.")
+        return
+    markets, quote_decimals, slot = phoenix.read_market_list()
+    now = datetime.now(UTC)
+    rows = []
+    for symbol in MARKETS:
+        book, _ = phoenix.fetch_book(symbol)  # only for the index price: it scales a clamp band
+        index_price = (book.bids[0].price + book.asks[0].price) / 2
+        info = markets[symbol]
+        rows.append((symbol, slot, now, index_price, quote_decimals, info.base_lot_decimals, info.funding))
+    save_funding(path, rows)
+    print(f"Saved {path.name}")
+
+
 def save_jupiter_today(today: str) -> None:
     path = DATA_DIR / f"jupiter_custody_{today}.csv"
     if path.exists():
@@ -225,6 +281,7 @@ def main() -> None:
     today = datetime.now(UTC).date().isoformat()  # file names use the UTC date
     save_jupiter_today(today)
     save_phoenix_today(today)
+    save_funding_today(today)
 
 
 if __name__ == "__main__":

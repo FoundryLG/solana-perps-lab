@@ -14,6 +14,7 @@ import struct
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from funding import FundingState, projected_usd_per_unit_per_hour
 from rpc import get_multiple_accounts
 from venues import Book, Level, MarketState
 
@@ -99,7 +100,9 @@ class MarketInfo:
     spline_address: str
     tick_size: int  # quote lots per base lot per tick
     base_lot_decimals: int
-    funding: dict
+    funding: FundingState
+    map_address: str = ""
+    map_offset: int = 0  # where this market's entry starts in the asset map
 
 
 def _expect(data: bytes, size: int, name: str) -> None:
@@ -113,7 +116,25 @@ def decode_config(data: bytes) -> tuple[str, int]:
     return b58encode(data[CONFIG_MAP_KEY : CONFIG_MAP_KEY + 32]), data[CONFIG_QUOTE_DECIMALS]
 
 
-def decode_asset_map(data: bytes) -> dict[str, MarketInfo]:
+def decode_funding(entry: bytes) -> FundingState:
+    """The funding accumulator inside one asset map entry (MAP_ENTRY bytes)."""
+    if len(entry) < MAP_ENTRY:
+        raise ValueError("asset map entry is too short")
+    start = ENTRY_FUNDING
+    accumulated = int.from_bytes(entry[start : start + 16], "little", signed=True)
+    last_diff = int.from_bytes(entry[start + 16 : start + 32], "little", signed=True)
+    cumulative, started, updated, interval, period, max_rate = struct.unpack_from(
+        "<qqqqqq", entry, start + 32
+    )
+    divisor, center, radius = struct.unpack_from("<BHH", entry, start + 81)
+    remainder = struct.unpack_from("<q", entry, start + 88)[0]
+    return FundingState(
+        accumulated, last_diff, cumulative, started, updated, interval, period, max_rate,
+        divisor, center, radius, remainder,
+    )
+
+
+def decode_asset_map(data: bytes, map_address: str = "") -> dict[str, MarketInfo]:
     """Every perpetual market listed in the asset map (possibly only its first part)."""
     _expect(data, MAP_HEADER, "asset map")
     slots_used = struct.unpack_from("<I", data, 32)[0]
@@ -130,22 +151,15 @@ def decode_asset_map(data: bytes) -> dict[str, MarketInfo]:
         key = start + ENTRY_MARKET_KEY
         market = data[key : key + 32]
         tick_size, _, decimals = struct.unpack_from("<QHb", data, key + 32)
-        cumulative, started, updated, interval, period = struct.unpack_from(
-            "<qqqqq", data, start + ENTRY_FUNDING + 32
-        )
         markets[symbol] = MarketInfo(
             symbol,
             b58encode(market),
             find_program_address([b"spline", market], PROGRAM),
             tick_size,
             decimals,
-            {
-                "cumulative_funding_rate": cumulative,
-                "start_interval_timestamp": started,
-                "last_funding_update_timestamp": updated,
-                "funding_interval_seconds": interval,
-                "funding_period_seconds": period,
-            },
+            decode_funding(data[start : start + MAP_ENTRY]),
+            map_address,
+            start,
         )
     return markets
 
@@ -273,7 +287,8 @@ def read_market_list(timeout_seconds: float = 20.0) -> tuple[dict[str, MarketInf
     map_address, quote_decimals = decode_config(_account_bytes(config, "configuration"))
     slice_ = (0, MAP_HEADER + MAP_ENTRIES_FETCHED * MAP_ENTRY)
     slot, [asset_map] = get_multiple_accounts([map_address], timeout_seconds, slice_)
-    return decode_asset_map(_account_bytes(asset_map, "asset map")), quote_decimals, slot
+    markets = decode_asset_map(_account_bytes(asset_map, "asset map"), map_address)
+    return markets, quote_decimals, slot
 
 
 @functools.lru_cache(maxsize=1)
@@ -324,8 +339,28 @@ def market_state(info: MarketInfo, quote_decimals: int, slot, taker_fee, time_ut
         slot,
         time_utc,
         taker_fee,
-        funding["cumulative_funding_rate"] * usd_per_unit,
-        funding["funding_interval_seconds"],
-        datetime.fromtimestamp(funding["start_interval_timestamp"], UTC),
-        datetime.fromtimestamp(funding["last_funding_update_timestamp"], UTC),
+        funding.cumulative * usd_per_unit,
+        funding.interval_seconds,
+        datetime.fromtimestamp(funding.start_timestamp, UTC),
+        datetime.fromtimestamp(funding.last_update_timestamp, UTC),
+    )
+
+
+def fetch_funding(symbol: str, index_price_usd: float, timeout_seconds: float = 10.0) -> float:
+    """Projected funding per base unit per hour in USD (positive: longs pay).
+
+    Reads only this market's entry of the asset map (1.6 KB). index_price_usd, such as the
+    middle of the book, only scales the funding band.
+    """
+    markets, quote_decimals = _market_list()
+    info = markets[symbol]
+    _, [entry] = get_multiple_accounts(
+        [info.map_address], timeout_seconds, (info.map_offset, MAP_ENTRY)
+    )
+    data = _account_bytes(entry, "asset map")
+    if data[:16].split(b"\0")[0].decode("ascii", "replace") != symbol:
+        _market_list.cache_clear()  # the list was reordered: look the market up again
+        raise ValueError("the asset map changed; try again")
+    return projected_usd_per_unit_per_hour(
+        decode_funding(data), index_price_usd, quote_decimals, info.base_lot_decimals
     )

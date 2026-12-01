@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import phoenix
+from funding import FundingState
 from phoenix import (
     BOOK_HEADER,
     LIST_HEADER,
@@ -60,9 +61,21 @@ def test_book_matches_phoenix_rust_decoder(rust):
 
 @pytest.mark.parametrize("rust", FIXTURE["rust_output"], ids=lambda r: r["symbol"])
 def test_funding_matches_phoenix_rust_decoder(rust):
-    funding = MARKETS[rust["symbol"]].funding
-    for name, value in funding.items():
-        assert value == int(rust["funding"][name])
+    funding, theirs = MARKETS[rust["symbol"]].funding, rust["funding"]
+    assert funding.accumulated == int(theirs["acc"])
+    assert funding.last_diff == int(theirs["last_diff"])
+    assert funding.cumulative == int(theirs["cumulative_funding_rate"])
+    assert funding.start_timestamp == int(theirs["start_interval_timestamp"])
+    assert funding.last_update_timestamp == int(theirs["last_funding_update_timestamp"])
+    assert funding.interval_seconds == int(theirs["funding_interval_seconds"])
+    assert funding.period_seconds == int(theirs["funding_period_seconds"])
+    assert funding.max_rate == int(theirs["max_funding_rate"])
+    assert funding.divisor == theirs["funding_divisor"]
+    assert (funding.clamp_center, funding.clamp_radius) == (
+        theirs["funding_clamp_center"],
+        theirs["funding_clamp_band_radius"],
+    )
+    assert funding.remainder == theirs["funding_remainder"]
 
 
 def test_spline_addresses_are_the_ones_the_rust_decoder_found():
@@ -167,10 +180,8 @@ def test_rejects_short_or_inconsistent_accounts():
 
 def test_market_state_converts_funding_total_to_usd():
     # By hand: 51,308 quote lots per base lot; a SOL is 100 base lots; a quote lot is 0.000001
-    info = phoenix.MarketInfo("SOL", "m", "s", 100, 2, {
-        "cumulative_funding_rate": 51_308, "start_interval_timestamp": 1_796_148_000,
-        "last_funding_update_timestamp": 1_796_149_730, "funding_interval_seconds": 3_600,
-        "funding_period_seconds": 28_800})
+    state = FundingState(0, 0, 51_308, 1_796_148_000, 1_796_149_730, 3_600, 28_800, 0, 1, 100, 500, 0)
+    info = phoenix.MarketInfo("SOL", "m", "s", 100, 2, state)
     state = phoenix.market_state(info, 6, 1, 0.00035, NOW)
     assert state.cumulative_funding_usd_per_unit == pytest.approx(5.1308)
     assert state.interval_start_utc == datetime.fromtimestamp(1_796_148_000, UTC)

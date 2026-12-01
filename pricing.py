@@ -341,3 +341,49 @@ def jupiter_round_trip(
         jupiter_trade_fee(size_usd, direction, "close", params, 0.0),
     )
 
+
+@dataclass(frozen=True)
+class HoldingCost:
+    """What one venue costs to use: a cost to open and close plus a cost per hour held.
+
+    low and high differ only when the venue's cost is uncertain (an overlapping Phoenix book).
+    The hourly amount is signed: negative means the position earns money while it is held.
+    """
+
+    upfront_low: float
+    upfront_high: float
+    hourly: float
+
+    def total(self, hours: float) -> tuple[float, float]:
+        """(lowest, highest) total cost in USD after holding for `hours`."""
+        if hours < 0:
+            raise ValueError("hours cannot be negative")
+        extra = self.hourly * hours
+        return self.upfront_low + extra, self.upfront_high + extra
+
+
+def cheaper_venue(first: HoldingCost, second: HoldingCost, hours: float) -> str:
+    """"first" or "second" if one is cheaper even in its worst case, otherwise "unclear"."""
+    first_low, first_high = first.total(hours)
+    second_low, second_high = second.total(hours)
+    if first_high < second_low:
+        return "first"
+    if second_high < first_low:
+        return "second"
+    return "unclear"
+
+
+def breakeven_hours(
+    upfront_first: float, hourly_first: float, upfront_second: float, hourly_second: float
+) -> float | None:
+    """Hours of holding after which the two totals are equal, or None if they never are.
+
+    Totals are upfront + hourly x hours. None when the lines are parallel or cross before
+    the position is opened (negative hours).
+    """
+    slope = hourly_first - hourly_second
+    if isclose(slope, 0.0, abs_tol=1e-15):
+        return None
+    hours = (upfront_second - upfront_first) / slope
+    return hours if hours > 0 else None
+

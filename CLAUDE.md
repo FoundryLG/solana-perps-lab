@@ -41,15 +41,16 @@ period. Data flows one way:
   Jupiter into one request per second.
 - `venues.py` holds the `Book` and `MarketState` shapes. `snapshot.py` saves and loads dated files in
   `data/`, so the page and tests work without the network.
-- `pricing.py` holds pure cost formulas.
+- `funding.py` holds the Phoenix funding projection; `pricing.py` holds the other pure cost formulas
+  (including `HoldingCost` and the break-even).
 - `app.py` is the UI only. Live mode reads through `live.py`; the page falls back to the last usable
   reading, then to the newest snapshot. `tests/test_app.py` replaces `live` so tests need no network.
 - `phoenix_reader/` (Rust, optional) uses Phoenix's own decoder. It produced the expected values in
   `tests/fixtures/phoenix_accounts_*.json.gz`, which `tests/test_phoenix.py` compares the Python
   reader against. It is not needed to run the app.
 
-**Current state:** live page with SOL price, Phoenix and Jupiter fees and slippage, and fallbacks.
-Funding and borrow costs over a holding period and a ranking do not exist yet.
+**Current state:** live page with SOL price, Phoenix and Jupiter fees, slippage, holding costs, a
+comparison with break-even, and fallbacks. Page logic is one fragment, `results`, in `app.py`.
 
 ## Conventions that span files
 
@@ -60,8 +61,9 @@ Funding and borrow costs over a holding period and a ranking do not exist yet.
   `pricing.overlap_cost_range` (needs `Book.tick_usd`), because Phoenix reprices overlapping spline
   quotes by an unpublished method. Never show a single number for it.
 - Spline quantity ignores trader risk limits, so depth is an upper bound. Say so wherever shown.
-- Funding is a running total in USD per base unit; a cost needs two readings. `AGENTS.md` asks for
-  annual decimals and time in years, so make any per-interval quantity explicit in its name.
+- Phoenix's stored funding is a running total; a cost uses the projection in `funding.py` (USD per base
+  unit per hour, positive = longs pay). `AGENTS.md` asks for annual decimals and time in years, so make
+  any per-hour or per-interval quantity explicit in its name.
 - Jupiter Perps has no order book or funding rate: it charges fees (whole bps) plus an hourly
   borrow fee. `tests/fixtures/` holds real account bytes for its decoder; Jupiter's docs worked
   examples are the references for its formulas.

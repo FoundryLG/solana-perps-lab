@@ -25,6 +25,7 @@ For a given market, side, position size and holding period, which Solana perpetu
 |---|---|---|---|
 | `phoenix_book_2026-12-01.csv` | Phoenix accounts on Solana mainnet, read through the public RPC server: SOL, BTC, ETH order books, resting and spline quantity per price | 2026-12-01, UTC time and Solana slot on each row | Public blockchain data; our reading is that it can be published, not yet confirmed |
 | `phoenix_market_2026-12-01.csv` | Same accounts: base taker fee and funding running total | 2026-12-01 | Same as above |
+| `phoenix_funding_2026-12-01.csv` | Same Phoenix accounts: each market's funding accumulator (running total, integrated premium, interval, caps, band settings), the index price used to scale the band, and decimals | 2026-12-01, time and slot on each row | Same as above |
 | `jupiter_custody_2026-12-01.csv` | Jupiter Perps custody accounts and Solana's clock, public RPC: fee settings, position limit, 60-second imbalance, utilization and hourly borrow rates for SOL, BTC, ETH | 2026-12-01, Solana time and slot on each row | Public blockchain data; not yet confirmed. Jupiter's published account layout states no license |
 
 Jupiter's values are decoded by `jupiter.py` (Python only). Utilization and borrow rates are
@@ -94,11 +95,28 @@ along two straight segments with utilization = (locked + debt) / (owned + debt);
 decimal places, a scale taken from the
 [example code](https://github.com/julianfssen/jupiter-perps-anchor-idl-parsing) Jupiter's docs link to.
 
-**Funding data** (read, cost not built yet). The account stores a running total of funding in USD per
-base unit. The change between two readings is what one unit paid in between. A rising total meaning
-longs pay is our inference and still to be confirmed.
+**Phoenix funding** (built). Funding settles every hour; positive means longs pay shorts
+([Phoenix docs](https://docs.phoenix.trade/phoenix/margin-and-risk/funding-rate)). The page projects what
+will settle for the current hour from the market's on-chain accumulator, using a Python port
+(`funding.py`) of the projection in Phoenix's own MIT-licensed code: the premium integrated so far plus
+the premium now carried to the end of the hour, pushed toward the interest rate by at most the band
+(`F = P + clamp(I - P, -R, R)`, 8-hour rate F, one eighth paid per hour; I = 0.01%, R = 0.05% for crypto
+markets), divided by the period and capped. Funding for a holding time = quantity x USD per unit per hour
+x hours, with the projected amount **held constant**. A short receives what a long pays. The index price
+only scales the band; the middle of the best bid and ask is used. The running total in
+`phoenix_market_*.csv` is not used for costs. **Checked against a real settlement:** 63 readings were
+taken from 21:42 to 22:03 UTC on 2026-12-01. Twelve seconds before the 22:00 settlement the projection
+was 9 lots (SOL), 75 (BTC) and 21 (ETH); the running total then rose by exactly 9, 75 and 21. All three
+markets were at the baseline interest rate, so this does not test the band logic when the premium is
+large; that part rests on the Rust comparison and the by-hand cases.
 
-**Not built yet:** Phoenix funding cost, Jupiter on the page and the venue comparison.
+**Holding costs and comparison.** Total cost = open and close + holding cost x hours. Jupiter's holding
+cost is its borrow fee. The page names the cheaper venue only if one venue is cheaper even at the other's
+best case (Phoenix has a range while quotes overlap); otherwise it says too close to call. The
+break-even is the holding time where the two totals are equal, hours = (upfront B - upfront A) /
+(hourly A - hourly B), shown only if positive.
+
+**Not built:** network fees, fee tiers, limit orders, liquidation, price moves and changing rates.
 
 ## Tests
 Run `pytest`. Each test compares the code with a number checked independently:
@@ -112,6 +130,10 @@ Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_phoenix.py`: the Python reader gives the same books, fees and funding totals as Phoenix's
   Rust decoder on the same real account bytes; Phoenix's documented spline example; resting orders built
   byte by byte; address derivation against the Solana CLI.
+- `tests/test_funding.py`: the projection reproduces Phoenix's Rust calculator on real account bytes
+  (relative difference below 1e-9) and the documented formula worked by hand (no premium, a premium
+  inside the band, above it, negative); the cap; funding cost signs for longs and shorts.
+- `tests/test_comparison.py`: totals, break-even and "cheaper" worked by hand on made-up numbers.
 - `tests/test_overlap.py`: the two bounding resolutions and the cost range worked by hand on a small book;
   fees on both ends; the range collapses for a book that does not overlap; low never exceeds high.
 - `tests/test_live.py`: one request gives price and Jupiter; a bad part does not hide a good part; the

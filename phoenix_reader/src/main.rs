@@ -8,6 +8,7 @@ use phoenix_rise_accounts::owned::{
     GlobalConfiguration, Orderbook, PerpAssetMapOwned, Spline, SplineCollection, SplineRiskCapacity,
 };
 use phoenix_rise_accounts::pda::derive_spline_collection_address;
+use phoenix_rise_math::FundingCalculator;
 use serde_json::{json, Value};
 use solana_pubkey::{pubkey, Pubkey};
 use std::collections::BTreeMap;
@@ -144,6 +145,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let asks = sides.pop().ok_or("no ask side")?;
         let bids = sides.pop().ok_or("no bid side")?;
+        // Funding that Phoenix's own calculator projects for the current hour, as USD per base
+        // unit: with a mark price of 100 its percentage output equals the USD amount. The index
+        // price (which only scales the clamp band) is the middle of the best bid and ask.
+        let index_price = (bids[0][0].as_f64().unwrap_or(0.0) + asks[0][0].as_f64().unwrap_or(0.0)) / 2.0;
+        let f = &meta.funding_accumulator;
+        let projected = FundingCalculator::new(
+            book.header.base_lots_decimals,
+            f.funding_period_seconds,
+            f.funding_interval_seconds,
+            f.max_funding_rate,
+            f.funding_clamp_center,
+            f.funding_clamp_band_radius,
+            f.funding_divisor,
+        )
+        .projected_rate_percentage(
+            false,
+            f.acc,
+            f.funding_remainder,
+            f.last_diff,
+            f.start_interval_timestamp,
+            f.last_funding_update_timestamp,
+            None,
+            100.0,
+            index_price,
+        );
         markets.push(json!({
             "symbol": symbol,
             "slot": slot,
@@ -153,6 +179,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "quote_lot_usd": quote_lot_usd,
             "base_units_per_lot": base_units_per_lot,
             "funding": meta.funding_accumulator,
+            "index_price": index_price,
+            "projected_usd_per_unit": projected,
         }));
     }
     println!("{}", Value::Array(markets));
