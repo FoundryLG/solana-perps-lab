@@ -45,6 +45,7 @@ class Book:
     asks: list[Level]
     slot: int
     time_utc: datetime  # when this computer read the accounts
+    tick_usd: float | None = None  # price step; needed to price an overlapping book
 
     def __post_init__(self) -> None:
         _check_side(self.bids, "bids")

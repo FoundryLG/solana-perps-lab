@@ -31,6 +31,14 @@ def book(best_bid=99.0, **changes):
     return Book(**(values | changes))
 
 
+def test_book_without_a_tick_loads_from_older_files(tmp_path):
+    path = tmp_path / "phoenix_book_2026-01-05.csv"
+    save_books(path, [(book(), 1)])
+    text = path.read_text().replace(",tick_usd", "").replace(",\n", "\n")  # old format
+    path.write_text("\n".join(line.rsplit(",", 1)[0] for line in text.splitlines()) + "\n")
+    assert load_book(path, "SOL").tick_usd is None
+
+
 def test_levels_add_resting_and_spline_quantity():
     assert book().pairs("bids") == [(99.0, 2.0), (98.0, 4.0)]
     assert book().pairs("asks") == [(101.0, 1.0), (102.0, 4.0)]
@@ -69,13 +77,13 @@ def test_snapshot_reads_again_while_book_is_crossed():
     assert (attempts, result.bids[0].price, fee) == (3, 99.0, 0.00035)
 
 
-def test_snapshot_gives_up_on_a_book_that_stays_crossed():
-    with pytest.raises(RuntimeError):
-        read_uncrossed("SOL", fake_fetch(101.0, 101.0), max_attempts=2, pause_seconds=0)
+def test_snapshot_keeps_the_last_reading_of_a_book_that_stays_crossed():
+    result, _, attempts = read_uncrossed("SOL", fake_fetch(101.0, 102.5), max_attempts=2, pause_seconds=0)
+    assert attempts == 2 and result.is_crossed and result.bids[0].price == 102.5
 
 
 def test_snapshot_round_trip_and_no_overwrite(tmp_path):
-    original = book()
+    original = book(tick_usd=0.01)
     book_path = tmp_path / "phoenix_book_2026-01-05.csv"
     save_books(book_path, [(original, 1)])
     assert load_book(book_path, "SOL") == original

@@ -20,6 +20,7 @@ to explain at the demo.
 | 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Step 2: Jupiter reader, snapshot, fee and borrow formulas | Added `jupiter.py`, `rpc.py`, Jupiter formulas, snapshot support, tests and notes (team review pending) | pytest, 101 passed: Jupiter's documented examples, second-decoder check on real account bytes, parameters against docs |
 | 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Disclose the borrow debt assumption on the page, then commit and push | Confirmed the closing assumption; added the page note and a test for it | pytest, 102 passed |
 | 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Step 3: Python Phoenix reader and live page with fallbacks | Added `phoenix.py`, `live.py`, retry gate, live page with Phoenix and Jupiter; removed the Rust subprocess path; kept the Rust program as a cross-check (team review pending) | pytest, 125 passed; Python reader equals Phoenix's Rust decoder on real account bytes; page run once against the real blockchain; overlap rate measured live |
+| 2026-12-01 | Luis G. | Claude Code, Claude Sonnet 5.5 | Commit and push step 3, then price overlapping Phoenix books as a range (option B) | Added the range formulas, tick in books and snapshots, page range display and tests (team review pending) | pytest, 139 passed; range worked by hand on a small book; page run against live SOL |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every

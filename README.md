@@ -40,14 +40,15 @@ snapshot. The public RPC server is rate limited and not meant for production tra
 [Pyth](https://github.com/pyth-network/pyth-crosschain) price accounts, Jupiter's settings and Solana's
 clock together. A Phoenix book (about 1.6 MB) is read every 5 seconds for the selected market. If the
 server fails, the page keeps the last usable reading and waits longer between tries, and if there is
-none it shows the saved snapshot, saying so. Choose "Saved snapshot" for fixed numbers.
+none it shows the saved snapshot, saying so. An overlapping Phoenix book is shown as a range. Choose "Saved snapshot" for fixed numbers.
 
 How to read it:
 - Spline quantity ignores each provider's risk limits, so depth is an **upper bound**. In this
   snapshot splines were most of the visible depth.
-- A market is read again while its best bid is at or above its best ask, and `read_attempts`
-  records how many reads it took. The saved books leave those moments out. On 2026-12-01 the SOL book
-  overlapped in 38 of 40 live reads (BTC 0 of 8, ETH 1 of 8), so a live SOL book is often unavailable.
+- A market is read up to 5 times until its best bid is below its best ask, and `read_attempts` records
+  how many reads it took; a book that is still overlapping is saved as it is. On 2026-12-01 the SOL book
+  overlapped in 38 of 40 live reads (BTC 0 of 8, ETH 1 of 8). `tick_usd` is the price step; files saved
+  before it was added have none.
 - Times are when our computer read the accounts. The slot is Solana's own ordering.
 
 - Save market data as dated files, for example `cboe_spx-options_2026-10-20.csv`, and show the date
@@ -66,7 +67,12 @@ depth cannot fill the whole order, no cost is reported.
 Each Phoenix price level adds resting limit orders and spline quotes. Spline quotes from different
 providers can overlap; Phoenix then moves them to
 [slide prices](https://docs.phoenix.trade/phoenix/matching-engine/spline-liquidity) before matching.
-We found no published method for those prices, so an overlapping book is not priced.
+We found no published method for those prices, so an overlapping book is priced as a **range**. With L
+the best ask, H the best bid and a price step `tick`: the *low* case moves asks below the middle of L and
+H up, and bids above it down, leaving a one-tick spread; the *high* case moves asks up to H to H + tick
+and bids down to L to L - tick. Moved quotes keep their quantity. The true cost is assumed to lie between
+the two, which is an assumption: slide prices could in principle fall outside one tick of the overlap.
+Slippage is measured from the middle of the best bid and ask; the total does not depend on that choice.
 
 **Round-trip cost** (built). Quantity = position size in USD / mid price. The position is bought and
 sold against the same snapshot. Total = slippage on both trades + the taker fee on both trades, where
@@ -106,6 +112,8 @@ Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_phoenix.py`: the Python reader gives the same books, fees and funding totals as Phoenix's
   Rust decoder on the same real account bytes; Phoenix's documented spline example; resting orders built
   byte by byte; address derivation against the Solana CLI.
+- `tests/test_overlap.py`: the two bounding resolutions and the cost range worked by hand on a small book;
+  fees on both ends; the range collapses for a book that does not overlap; low never exceeds high.
 - `tests/test_live.py`: one request gives price and Jupiter; a bad part does not hide a good part; the
   retry wait doubles after failures and resets.
 - `tests/test_app.py`: runs the page without a network: shown costs equal the formulas, the saved and

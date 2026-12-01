@@ -43,19 +43,22 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 
 ## Next steps
 1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.
-2. Done: Python Phoenix reader, live page (price + Jupiter 1 s, Phoenix 5 s), fallbacks.
+2. Done: Python Phoenix reader, live page (price + Jupiter 1 s, Phoenix 5 s), fallbacks, overlap range (B).
 3. Done: `jupiter.py`, first Jupiter snapshot, fee, price impact and borrow formulas, tests.
 4. Funding cost, holding period, break-even hours, venue comparison.
-5. Decide how to price overlapping Phoenix SOL quotes (see open questions).
+5. Check the overlap range against a real Phoenix trade, if the team can place one.
 6. README, critic review, deploy.
 
 - 2026-12-01: live finding: SOL book overlapped in 38 of 40 reads, BTC 0 of 8, ETH 1 of 8. Reading again
   does not help (the overlap persists), so live SOL mostly shows the last usable reading or the snapshot.
 
+- 2026-12-01: overlapping Phoenix books are priced as a range (option B): low = one-tick spread centred on
+  the overlap, high = taker side pushed one tick beyond it. Snapshots keep an overlapping book after 5 reads.
+
 ## Open questions
 - Spline depth ignores risk limits (upper bound). Apply them, or show resting-only as a lower bound?
-- Phoenix slide prices: method unpublished, and SOL is overlapped most of the time. Options: show a
-  range, an explicit approximation, or keep falling back.
+- Phoenix slide prices: method unpublished. The range assumes they stay within one tick of the overlap;
+  unverified. A real trade or Phoenix's code could confirm it.
 - Funding history needs repeated readings or transaction events. Confirm the sign. Docs say payments
   use the index price and 1/8 of the 8-hour rate.
 - Publishing decoded on-chain data: confirm with the instructor.

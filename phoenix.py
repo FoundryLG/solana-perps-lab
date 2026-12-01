@@ -257,7 +257,8 @@ def decode_book(
                 )
         sides.append(rows)
     taker_fee = struct.unpack_from("<I", market, 96)[0] / 1_000_000
-    return Book("phoenix", info.symbol, sides[0], sides[1], slot, time_utc), taker_fee
+    book = Book("phoenix", info.symbol, sides[0], sides[1], slot, time_utc, round(usd_per_tick, 10))
+    return book, taker_fee
 
 
 def _account_bytes(account: dict | None, what: str) -> bytes:

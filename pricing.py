@@ -70,13 +70,16 @@ def mid_price(bids: Levels, asks: Levels) -> float:
     return (best_bid + best_ask) / 2
 
 
-def slippage_cost(bids: Levels, asks: Levels, quantity: float, side: str) -> float | None:
-    """Cost in USD of filling a market order away from this book's mid price.
+def slippage_cost(
+    bids: Levels, asks: Levels, quantity: float, side: str, mid: float | None = None
+) -> float | None:
+    """Cost in USD of filling a market order away from a reference mid price.
 
-    Includes half the bid-ask spread plus the price impact of walking the book. Positive
-    means a cost for both buys and sells. Returns None if the book cannot fill the order.
+    The reference is this book's own mid unless `mid` is given. Includes half the bid-ask
+    spread plus the price impact of walking the book. Positive means a cost for both buys and
+    sells. Returns None if the book cannot fill the order.
     """
-    mid = mid_price(bids, asks)
+    mid = mid_price(bids, asks) if mid is None else mid
     fill = walk_book(asks if side == "buy" else bids, quantity, side)
     if fill is None:
         return None
@@ -116,7 +119,7 @@ class RoundTripCost:
 
 
 def round_trip_cost(
-    bids: Levels, asks: Levels, quantity: float, fee_fraction: float
+    bids: Levels, asks: Levels, quantity: float, fee_fraction: float, mid: float | None = None
 ) -> RoundTripCost | None:
     """Cost of buying and selling `quantity` base units against the same book.
 
@@ -129,13 +132,67 @@ def round_trip_cost(
     if buy_price is None or sell_price is None:
         return None
     return RoundTripCost(
-        slippage_cost(bids, asks, quantity, "buy"),
-        slippage_cost(bids, asks, quantity, "sell"),
+        slippage_cost(bids, asks, quantity, "buy", mid),
+        slippage_cost(bids, asks, quantity, "sell", mid),
         trading_fee(quantity, buy_price, fee_fraction),
         trading_fee(quantity, sell_price, fee_fraction),
         buy_price,
         sell_price,
     )
+
+
+def resolve_overlap(
+    bids: Levels, asks: Levels, tick: float | None, how: str
+) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+    """Move overlapping quotes so that the best bid is below the best ask.
+
+    Phoenix does this itself ("slide prices") but does not publish how, so two bounding cases
+    are used. Let L be the best ask and H the best bid (an overlap means H >= L):
+    - "tight": the cheapest resolution, with a one-tick spread centred on (L + H) / 2.
+    - "wide": the costliest, assuming slide prices stay within one tick of the overlap: asks
+      up to H move up to H + tick and bids down to L move down to L - tick.
+    Moved quotes keep their quantity and join whatever is already at the new price. A book that
+    does not overlap is returned unchanged.
+    """
+    if how not in ("tight", "wide"):
+        raise ValueError('how must be "tight" or "wide"')
+    if bids[0][0] < asks[0][0]:
+        return list(bids), list(asks)
+    if tick is None:
+        raise ValueError("the price step is needed to price an overlapping book")
+    _require_positive("tick", tick)
+    high, low = bids[0][0], asks[0][0]
+    if how == "tight":
+        middle = (high + low) / 2
+        ask_to, bid_to = middle + tick / 2, middle - tick / 2
+    else:
+        ask_to, bid_to = high + tick, low - tick
+
+    def moved(levels: Levels, limit: float, target: float, is_ask: bool):
+        merged: dict[float, float] = {}
+        for price, quantity in levels:
+            price = round(target if (price < limit if is_ask else price > limit) else price, 10)
+            merged[price] = merged.get(price, 0.0) + quantity
+        return sorted(merged.items(), reverse=not is_ask)
+
+    return moved(bids, bid_to, bid_to, False), moved(asks, ask_to, ask_to, True)
+
+
+def overlap_cost_range(
+    bids: Levels, asks: Levels, tick: float | None, quantity: float, fee_fraction: float
+) -> tuple[RoundTripCost, RoundTripCost] | None:
+    """(lowest, highest) round-trip cost of a book whose quotes may overlap.
+
+    Both use the middle of the best bid and best ask as the reference price, so the slippage
+    rows are comparable; the total does not depend on it. For a book that does not overlap the
+    two are equal. Returns None if either extreme cannot fill the order.
+    """
+    middle = (bids[0][0] + asks[0][0]) / 2
+    costs = []
+    for how in ("tight", "wide"):
+        resolved_bids, resolved_asks = resolve_overlap(bids, asks, tick, how)
+        costs.append(round_trip_cost(resolved_bids, resolved_asks, quantity, fee_fraction, middle))
+    return (costs[0], costs[1]) if all(costs) else None
 
 
 HOURS_PER_YEAR = 8_760

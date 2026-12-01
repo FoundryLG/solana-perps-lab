@@ -4,9 +4,9 @@ Run:  python snapshot.py
 
 Saves today's Jupiter settings and Phoenix books and market state. Python only.
 
-Each Phoenix market is read until its book is not crossed (see venues.Book.is_crossed), and
-the number of reads is saved with it. The saved books therefore leave out moments when
-spline quotes overlap.
+Each Phoenix market is read up to 5 times until its book is not crossed (see
+venues.Book.is_crossed); the number of reads is saved with it. A book that is still crossed is
+saved as it is.
 """
 import csv
 import time
@@ -30,6 +30,7 @@ BOOK_FIELDS = [
     "slot",
     "time_utc",
     "read_attempts",
+    "tick_usd",
 ]
 STATE_FIELDS = [
     "symbol",
@@ -46,17 +47,20 @@ STATE_FIELDS = [
 def read_uncrossed(
     symbol: str,
     fetch: Callable = phoenix.fetch_book,
-    max_attempts: int = 30,
+    max_attempts: int = 5,
     pause_seconds: float = 1.0,
 ) -> tuple[Book, float, int]:
-    """Read one market until its book is not crossed: (book, taker fee, number of reads)."""
+    """Read one market, trying again for a book that is not crossed.
+
+    Returns (book, taker fee, number of reads). If every read is crossed, the last one is
+    returned anyway: the app prices an overlapping book as a range. Overlap can last a long
+    time (SOL was overlapped in 38 of 40 reads on 2026-12-01), so more reads rarely help.
+    """
     for attempt in range(1, max_attempts + 1):
         book, taker_fee = fetch(symbol)
-        if not book.is_crossed:
+        if not book.is_crossed or attempt == max_attempts:
             return book, taker_fee, attempt
-        if attempt < max_attempts:
-            time.sleep(pause_seconds)  # also respects the public RPC server's rate limits
-    raise RuntimeError(f"{symbol} book was crossed in all {max_attempts} reads")
+        time.sleep(pause_seconds)  # also respects the public RPC server's rate limits
 
 
 def _write(path: Path, fields: list[str], rows: list[dict]) -> None:
@@ -104,6 +108,7 @@ def save_books(path: Path, books: list[tuple[Book, int]]) -> None:
             "slot": book.slot,
             "time_utc": book.time_utc.isoformat(),
             "read_attempts": attempts,
+            "tick_usd": book.tick_usd,
         }
         for book, attempts in books
         for side, levels in (("bid", book.bids), ("ask", book.asks))
@@ -129,7 +134,10 @@ def load_book(path: Path, symbol: str) -> Book:
     )
     venue = path.name.split("_")[0]
     time_utc = datetime.fromisoformat(rows[0]["time_utc"])
-    return Book(venue, symbol, bids, asks, int(rows[0]["slot"]), time_utc)
+    tick = rows[0].get("tick_usd") or None  # older files have no tick column
+    return Book(
+        venue, symbol, bids, asks, int(rows[0]["slot"]), time_utc, float(tick) if tick else None
+    )
 
 
 def save_market_states(path: Path, states: list[MarketState]) -> None:

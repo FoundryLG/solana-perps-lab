@@ -56,8 +56,9 @@ Funding and borrow costs over a holding period and a ranking do not exist yet.
 - `pricing.py` takes a book side as `(price, quantity)` pairs, best price first (`Book.pairs`).
 - A book that cannot fill the whole order gives `None`, which the app must show as "cannot fill".
   Never report a partial fill's cost. Invalid input raises `ValueError`.
-- A locked or crossed Phoenix book (`Book.is_crossed`) is not priced: overlapping spline quotes are
-  repriced by an unpublished method.
+- A locked or crossed Phoenix book (`Book.is_crossed`) is priced as a range with
+  `pricing.overlap_cost_range` (needs `Book.tick_usd`), because Phoenix reprices overlapping spline
+  quotes by an unpublished method. Never show a single number for it.
 - Spline quantity ignores trader risk limits, so depth is an upper bound. Say so wherever shown.
 - Funding is a running total in USD per base unit; a cost needs two readings. `AGENTS.md` asks for
   annual decimals and time in years, so make any per-interval quantity explicit in its name.

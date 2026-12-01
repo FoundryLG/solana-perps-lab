@@ -108,15 +108,27 @@ def test_page_falls_back_to_the_snapshot_when_live_reads_fail(monkeypatch):
     assert values(page, "Total cost") and values(page, "Total fees")
 
 
-def test_overlapping_quotes_fall_back_to_the_snapshot(monkeypatch):
+def test_overlapping_quotes_are_shown_as_a_range(monkeypatch):
     book, fee = saved("SOL")
     from dataclasses import replace
+
+    from pricing import overlap_cost_range
     from venues import Level
-    crossed = replace(book, bids=[Level(book.asks[0].price + 1, 1.0, 0.0)])
+
+    best_ask = book.asks[0].price
+    crossed = replace(
+        book, bids=[Level(best_ask + 0.02, 400.0, 0.0), *book.bids], tick_usd=0.01
+    )
     monkeypatch.setattr(live, "fetch_book", lambda symbol: (crossed, fee))
     page = open_page()
-    assert "spline quotes overlap" in text(page)
-    assert values(page, "Total cost")
+    middle = (crossed.bids[0].price + crossed.asks[0].price) / 2
+    low, high = overlap_cost_range(
+        crossed.pairs("bids"), crossed.pairs("asks"), 0.01, 10_000 / middle, fee
+    )
+    assert values(page, "Total cost") == [f"{low.total:,.2f} to {high.total:,.2f} USD"]
+    assert low.total < high.total
+    assert "quotes overlap right now" in " ".join(w.value for w in page.warning)
+    assert "does not publish" in text(page)
 
 
 def test_last_usable_reading_is_kept_when_live_data_stops(monkeypatch):

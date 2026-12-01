@@ -13,8 +13,7 @@ import live
 from pricing import (
     borrow_cost,
     jupiter_round_trip,
-    mid_price,
-    round_trip_cost,
+    overlap_cost_range,
     to_bps,
 )
 from snapshot import (
@@ -121,10 +120,8 @@ def phoenix_reading(symbol: str, live_mode: bool):
         except SERVER_ERRORS:
             reason = "the live read failed"
         else:
-            if not book.is_crossed:
-                good[("book", symbol)] = (book, fee)
-                return book, fee, Source("live")
-            reason = "spline quotes overlap right now, so the book cannot be priced"
+            good[("book", symbol)] = (book, fee)
+            return book, fee, Source("live")
         if ("book", symbol) in good:
             return (*good[("book", symbol)], Source("last", reason))
     return (*saved_phoenix(symbol), Source("saved", reason))
@@ -171,61 +168,111 @@ def phoenix_section(symbol: str, size_usd: int, live_mode: bool) -> None:
     book, fee, source = phoenix_reading(symbol, live_mode)
     describe(source, f"the {symbol} order book", book.time_utc, book.slot)
     bids, asks = book.pairs("bids"), book.pairs("asks")
-    mid = mid_price(bids, asks)
+    mid = (bids[0][0] + asks[0][0]) / 2
     quantity = size_usd / mid
+    overlap = book.is_crossed
+    if overlap:
+        st.warning(
+            f"The {symbol} quotes overlap right now: the best bid ({bids[0][0]:,.2f}) is at or above "
+            f"the best ask ({asks[0][0]:,.2f}). Phoenix resolves this itself but does not publish "
+            "how, so costs are shown as a range: the cheapest and the costliest resolution, "
+            "assuming prices stay within one price step of the overlap."
+        )
 
-    cost = round_trip_cost(bids, asks, quantity, fee)
+    cost = overlap_cost_range(bids, asks, book.tick_usd, quantity, fee)
     if cost is None:
         st.error(
             f"Cannot fill {size_usd:,} USD: the visible order book is not deep enough. "
             "No cost is shown for a partial fill."
         )
     else:
+        low, high = cost
+
+        def pair(low_value: float, high_value: float, unit: str) -> str:
+            if not overlap:
+                return f"{low_value:,.2f} {unit}"
+            return f"{low_value:,.2f} to {high_value:,.2f} {unit}"
+
         total, bps, units = st.columns(3)
-        total.metric("Total cost", f"{cost.total:,.2f} USD")
-        bps.metric("Share of position", f"{to_bps(cost.total, size_usd):,.2f} bp")
+        total.metric("Total cost", pair(low.total, high.total, "USD"))
+        bps.metric(
+            "Share of position",
+            pair(to_bps(low.total, size_usd), to_bps(high.total, size_usd), "bp"),
+        )
         units.metric("Position", f"{quantity:,.4f} {symbol}")
         parts = {
-            "Slippage when buying": cost.buy_slippage,
-            "Slippage when selling": cost.sell_slippage,
-            "Fee when buying": cost.buy_fee,
-            "Fee when selling": cost.sell_fee,
+            "Slippage when buying": ("buy_slippage",),
+            "Slippage when selling": ("sell_slippage",),
+            "Fee when buying": ("buy_fee",),
+            "Fee when selling": ("sell_fee",),
         }
-        st.table(
-            pd.DataFrame(
+        rows = {
+            label: (getattr(low, name[0]), getattr(high, name[0])) for label, name in parts.items()
+        }
+        if overlap:
+            table = pd.DataFrame(
                 {
-                    "USD": [f"{value:,.2f}" for value in parts.values()],
-                    "Basis points": [f"{to_bps(v, size_usd):,.2f}" for v in parts.values()],
+                    "Low (USD)": [f"{a:,.2f}" for a, _ in rows.values()],
+                    "High (USD)": [f"{b:,.2f}" for _, b in rows.values()],
+                    "Low (bp)": [f"{to_bps(a, size_usd):,.2f}" for a, _ in rows.values()],
+                    "High (bp)": [f"{to_bps(b, size_usd):,.2f}" for _, b in rows.values()],
                 },
-                index=list(parts),
+                index=list(rows),
             )
-        )
+        else:
+            table = pd.DataFrame(
+                {
+                    "USD": [f"{a:,.2f}" for a, _ in rows.values()],
+                    "Basis points": [f"{to_bps(a, size_usd):,.2f}" for a, _ in rows.values()],
+                },
+                index=list(rows),
+            )
+        st.table(table)
         st.caption(
-            f"Mid price {mid:,.2f} USD. Average buy price {cost.buy_price:,.4f} USD, average sell "
-            f"price {cost.sell_price:,.4f} USD. 1 basis point (bp) is 0.01%. Slippage is the "
-            f"distance from the mid price. Taker fee {fee:.3%} of each trade. A long and a short "
-            "cost the same here."
+            f"Reference price {mid:,.2f} USD (middle of the best bid and ask). Average buy price "
+            f"{low.buy_price:,.4f}" + (f" to {high.buy_price:,.4f}" if overlap else "")
+            + f" USD, average sell price {low.sell_price:,.4f}"
+            + (f" to {high.sell_price:,.4f}" if overlap else "")
+            + f" USD. 1 basis point (bp) is 0.01%. Slippage is the distance from the reference "
+            f"price. Taker fee {fee:.3%} of each trade. A long and a short cost the same here."
         )
 
     st.markdown("**How cost grows with size**")
     curve = []
     for size in CHART_SIZES:
-        point = round_trip_cost(bids, asks, size / mid, fee)
+        point = overlap_cost_range(bids, asks, book.tick_usd, size / mid, fee)
         if point is not None:
-            curve.append({"Size (USD)": size, "Cost (bp)": to_bps(point.total, size)})
-    st.altair_chart(
-        alt.Chart(pd.DataFrame(curve))
+            curve.append(
+                {
+                    "Size (USD)": size,
+                    "Low (bp)": to_bps(point[0].total, size),
+                    "High (bp)": to_bps(point[1].total, size),
+                }
+            )
+    frame = pd.DataFrame(curve)
+    axes = {
+        "x": alt.X("Size (USD):Q", scale=alt.Scale(type="log"), axis=alt.Axis(format="~s")),
+        "tooltip": [
+            alt.Tooltip("Size (USD):Q", format=",.0f"),
+            alt.Tooltip("Low (bp):Q", format=".2f"),
+            alt.Tooltip("High (bp):Q", format=".2f"),
+        ],
+    }
+    line = (
+        alt.Chart(frame)
         .mark_line(color=BLUE, strokeWidth=2, point=alt.OverlayMarkDef(color=BLUE, size=60))
-        .encode(
-            x=alt.X("Size (USD):Q", scale=alt.Scale(type="log"), axis=alt.Axis(format="~s")),
-            y=alt.Y("Cost (bp):Q", title="Round-trip cost (bp)"),
-            tooltip=[
-                alt.Tooltip("Size (USD):Q", format=",.0f"),
-                alt.Tooltip("Cost (bp):Q", format=".2f"),
-            ],
-        )
+        .encode(y=alt.Y("Low (bp):Q", title="Round-trip cost (bp)"), **axes)
     )
-    st.caption("Size axis is logarithmic. Sizes the book cannot fill are left out.")
+    if overlap:
+        band = (
+            alt.Chart(frame).mark_area(color=BLUE, opacity=0.25).encode(y="Low (bp):Q", y2="High (bp):Q", **axes)
+        )
+        line = band + line
+    st.altair_chart(line)
+    st.caption(
+        "Size axis is logarithmic. Sizes the book cannot fill are left out."
+        + (" The shaded band is the range while the quotes overlap." if overlap else "")
+    )
 
     st.markdown("**Order book depth**")
     depth = []
@@ -256,8 +303,9 @@ def phoenix_section(symbol: str, size_usd: int, live_mode: bool) -> None:
     levels = book.bids + book.asks
     spline_share = sum(v.spline_quantity for v in levels) / sum(v.quantity for v in levels)
     st.caption(
-        f"Amount available within 1% of the mid price. {spline_share:.0%} of the quantity in this "
-        "book comes from spline quotes, whose providers' risk limits are not applied."
+        f"Amount available within 1% of the reference price, as displayed. {spline_share:.0%} of "
+        "the quantity in this book comes from spline quotes, whose providers' risk limits are "
+        "not applied."
     )
 
 
@@ -337,8 +385,11 @@ st.markdown(
     """
 - **Phoenix depth is an upper bound.** Spline quotes make up most of its book, and the risk limits
   of the traders providing them are not applied.
-- **Overlapping quotes.** When Phoenix spline quotes overlap, the book cannot be priced. The page
-  then shows the last usable reading, or the saved snapshot.
+- **Overlapping quotes.** Phoenix spline quotes can overlap (SOL did in most live readings on
+  2026-12-01). Phoenix resolves this with "slide prices" but does not publish the method, so the
+  page shows a range: the cheapest resolution (a one-tick spread in the middle of the overlap) to
+  the costliest (taker-side prices pushed one tick beyond the overlap). The true cost is assumed
+  to lie between them.
 - **One moment in time.** On Phoenix, opening and closing use the same book, with no price change
   between. On Jupiter, closing assumes no other recent trades.
 - **Jupiter borrow rates rest on an assumption.** To work them out, we divide Jupiter's stored
