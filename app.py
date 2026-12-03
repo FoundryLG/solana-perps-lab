@@ -1,6 +1,6 @@
 """Streamlit user interface. Formulas live in pricing.py; data reading in the other modules.
 
-Run with:  streamlit run app.py
+Run with: streamlit run app.py
 """
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -45,21 +45,38 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-# Use the whole window and tighten spacing so the main view fits without scrolling
+# One look for the whole page. Colors use transparency so they work in light and dark mode.
 st.markdown(
     """
-    <style>
-    header[data-testid="stHeader"] {height: 2.2rem; background: transparent;}
-    .block-container {padding: 2.4rem 1.5rem 0.5rem 1.5rem; max-width: 100%;}
-    [data-testid="stMetricValue"] {font-size: 1.55rem;}
-    [data-testid="stMetric"] {padding-top: 0.1rem; padding-bottom: 0.1rem;}
-    h4 {padding: 0; margin: 0; font-size: 1.25rem;}
-    h3 {padding: 0; margin: 0;}
-    div[data-testid="stVerticalBlock"] {gap: 0.45rem;}
-    [data-testid="stTable"] td, [data-testid="stTable"] th {padding: 0.25rem 0.6rem;}
-    [data-testid="stCaptionContainer"] {line-height: 1.25;}
-    </style>
-    """,
+<style>
+header[data-testid="stHeader"] {height: 2.2rem; background: transparent;}
+.stAppDeployButton {display: none;}
+.block-container {padding: 1.9rem 1.6rem 0.6rem 1.6rem; max-width: 100%;}
+div[data-testid="stVerticalBlock"] {gap: 0.5rem;}
+[data-testid="stMetric"] {padding: 0;}
+[data-testid="stMetricLabel"] p {font-size: 0.8rem; opacity: 0.75; text-transform: uppercase;
+  letter-spacing: 0.04em;}
+[data-testid="stMetricValue"] {font-size: 1.6rem; font-weight: 650;}
+[data-testid="stTable"] table {font-size: 0.9rem;}
+[data-testid="stTable"] td, [data-testid="stTable"] th {padding: 0.25rem 0.6rem;}
+[data-testid="stCaptionContainer"] {line-height: 1.35;}
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {font-size: 0.8rem;}
+.app-title {font-size: 1.55rem; font-weight: 700; line-height: 1.2; margin: 0;}
+.app-subtitle {opacity: 0.75; font-size: 0.95rem; margin-top: 0.2rem;}
+.venue-head {display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.1rem;}
+.venue-dot {width: 0.7rem; height: 0.7rem; border-radius: 50%; display: inline-block;}
+.venue-name {font-size: 1.15rem; font-weight: 650;}
+.venue-kind {font-size: 0.78rem; opacity: 0.7; border: 1px solid rgba(128,128,128,0.4);
+  border-radius: 999px; padding: 0.05rem 0.5rem;}
+.verdict {border-radius: 12px; padding: 0.6rem 1.1rem; border: 1px solid rgba(128,128,128,0.25);
+  border-left: 6px solid var(--accent); background: rgba(128,128,128,0.06); margin-bottom: 0.9rem;}
+.verdict-main {font-size: 1.3rem; font-weight: 650;}
+.verdict-setup {font-size: 0.95rem; font-weight: 400; opacity: 0.75; margin-left: 0.6rem;}
+.verdict-detail {font-size: 0.88rem; opacity: 0.85; margin-top: 0.1rem;}
+.side-section {font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; opacity: 0.6; margin: 0.7rem 0 0.1rem 0;}
+</style>
+""",
     unsafe_allow_html=True,
 )
 
@@ -125,15 +142,19 @@ def live_price() -> None:
     prices = [history[time] for time in sorted(history)]
 
     age = seconds_since(latest.publish_time_utc)
-    number, note = st.columns([2, 5])
-    number.metric("Live SOL/USD (Pyth price on Solana)", f"{latest.price:,.3f} USD")
-    change = f"{prices[-1] - prices[0]:+,.3f} since you opened the page · " if prices[1:] else ""
-    note.caption(
-        f"{change}published {latest.publish_time_utc:%H:%M:%S} UTC, {age:.0f} s ago · "
-        f"±{latest.confidence:,.3f} USD · checked every {FAST_SECONDS} s · for reference only"
+    change = prices[-1] - prices[0] if prices[1:] else None
+    st.metric(
+        "Live SOL/USD (Pyth price on Solana)",
+        f"{latest.price:,.3f} USD",
+        delta=f"{change:+,.3f} since you opened the page" if change else None,
+        help="For reference only. Costs below use each venue's own prices.",
+    )
+    st.caption(
+        f"Published {latest.publish_time_utc:%H:%M:%S} UTC, {age:.0f} s ago · "
+        f"±{latest.confidence:,.3f} USD · checked every {FAST_SECONDS} s"
     )
     if age > STALE_SECONDS:
-        note.warning(f"This price is more than {STALE_SECONDS} seconds old.")
+        st.warning(f"This price is more than {STALE_SECONDS} seconds old.")
 
 
 @dataclass(frozen=True)
@@ -220,6 +241,14 @@ def pair(low: float, high: float, unit: str, overlap: bool, sign: bool = False) 
     return f"{text} {unit}".strip()
 
 
+def venue_header(name: str, color: str, kind: str) -> None:
+    st.markdown(
+        f'<div class="venue-head"><span class="venue-dot" style="background:{color}"></span>'
+        f'<span class="venue-name">{name}</span><span class="venue-kind">{kind}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+
 @dataclass(frozen=True)
 class PhoenixView:
     """What the charts need from the Phoenix column."""
@@ -234,7 +263,7 @@ class PhoenixView:
 def phoenix_block(
     symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool
 ) -> PhoenixView:
-    st.markdown("#### Phoenix")
+    venue_header("Phoenix", BLUE, "order book")
     book, fee, source = phoenix_reading(symbol, live_mode)
     describe(source, f"the {symbol} book", book.time_utc, book.slot)
     bids, asks = book.pairs("bids"), book.pairs("asks")
@@ -261,7 +290,17 @@ def phoenix_block(
     low, high = cost
     result = HoldingCost(low.total, high.total, hourly)
     total_low, total_high = result.total(hours)
-    st.metric("Total cost", pair(total_low, total_high, "USD", overlap))
+    total, share = st.columns(2)
+    total.metric(
+        "Total cost",
+        pair(total_low, total_high, "USD", overlap),
+        help="Slippage and fees to open and close, plus funding for the hours held.",
+    )
+    share.metric(
+        "Share of position",
+        pair(to_bps(total_low, size_usd), to_bps(total_high, size_usd), "bp", overlap),
+        help="Total cost as basis points of the position size. 1 bp = 0.01%.",
+    )
     st.table(
         pd.DataFrame(
             {
@@ -274,7 +313,7 @@ def phoenix_block(
             index=["Open and close", f"Funding, {hours:g} h"],
         )
     )
-    with st.expander("Breakdown"):
+    with st.expander("Cost breakdown"):
         parts = {
             "Slippage buying": "buy_slippage",
             "Slippage selling": "sell_slippage",
@@ -294,24 +333,20 @@ def phoenix_block(
                 index=list(rows),
             )
         )
-        who = {1: "longs pay shorts", -1: "shorts pay longs", 0: "nobody pays"}[
-            (rate > 0) - (rate < 0)
-        ]
-        st.caption(
-            f"Funding now {rate / mid:+.5%} of the position per hour ({who}), projected for the "
-            f"current hour and held constant; as a {direction.lower()} you "
-            f"{'pay' if hourly > 0 else 'receive' if hourly < 0 else 'neither pay nor receive'} it. "
-            f"Funding reading: {funding_source.kind}"
-            + (f" ({rate_time:%H:%M} UTC)" if funding_source.kind != "live" else "")
-            + f". Reference price {mid:,.2f} USD (middle of the best bid and ask). "
-            f"Taker fee {fee:.3%} of each trade. 1 bp = 0.01%."
-        )
         levels = book.bids + book.asks
-        share = sum(v.spline_quantity for v in levels) / sum(v.quantity for v in levels)
+        share_spline = sum(v.spline_quantity for v in levels) / sum(v.quantity for v in levels)
+        who = {1: "longs pay shorts", -1: "shorts pay longs", 0: "nobody pays"}[(rate > 0) - (rate < 0)]
         st.caption(
-            f"{share:.0%} of the book comes from spline quotes, whose providers' risk limits are "
-            "not applied, so depth is an upper bound."
+            f"Slippage is measured from the reference price {mid:,.2f} USD (middle of the best "
+            f"bid and ask). Taker fee {fee:.3%} of each trade. {share_spline:.0%} of the book "
+            "comes from spline quotes, whose providers' risk limits are not applied, so depth is "
+            f"an upper bound. Funding is {rate / mid:+.5%} of the position per hour ({who}), "
+            "projected for the current hour and held constant. "
+            f"Funding reading: {funding_source.kind}"
+            + (f" ({rate_time:%H:%M} UTC)." if funding_source.kind != "live" else ".")
         )
+    you = "pay" if hourly > 0 else "receive" if hourly < 0 else "neither pay nor receive"
+    st.caption(f"**Order book:** you pay slippage and fees, and as a {direction.lower()} you **{you}** funding.")
     return PhoenixView(result, book, fee, mid, overlap)
 
 
@@ -324,7 +359,7 @@ class JupiterView:
 def jupiter_block(
     symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool
 ) -> JupiterView:
-    st.markdown("#### Jupiter Perps")
+    venue_header("Jupiter Perps", ORANGE, "oracle pool")
     market, read_at, source = jupiter_reading(symbol, live_mode)
     describe(source, f"the {symbol} fee settings", read_at, market.slot)
     if size_usd > market.max_position_usd:
@@ -337,7 +372,17 @@ def jupiter_block(
     borrow = market.long_borrow_hourly if direction == "Long" else market.short_borrow_hourly
     hourly = borrow_cost(size_usd, borrow, 1)
     result = HoldingCost(trip.total_usd, trip.total_usd, hourly)
-    st.metric("Total cost", f"{result.total(hours)[0]:,.2f} USD")
+    total, share = st.columns(2)
+    total.metric(
+        "Total cost",
+        f"{result.total(hours)[0]:,.2f} USD",
+        help="Fees to open and close, plus the borrow fee for the hours held.",
+    )
+    share.metric(
+        "Share of position",
+        f"{to_bps(result.total(hours)[0], size_usd):,.2f} bp",
+        help="Total cost as basis points of the position size. 1 bp = 0.01%.",
+    )
     st.table(
         pd.DataFrame(
             {
@@ -350,7 +395,7 @@ def jupiter_block(
             index=["Open and close", f"Borrow fee, {hours:g} h"],
         )
     )
-    with st.expander("Breakdown"):
+    with st.expander("Cost breakdown"):
         legs = {"Fee to open": trip.opening, "Fee to close": trip.closing}
         st.table(
             pd.DataFrame(
@@ -365,50 +410,70 @@ def jupiter_block(
             )
         )
         st.caption(
-            "Jupiter fills at the oracle price: fees only, no slippage. Opening uses the imbalance "
-            f"read now ({market.imbalance_usd:+,.0f} USD: long minus short trades in the last "
-            "minute); closing assumes none. The borrow fee is charged on the full position at "
-            f"{borrow:.5%} of it per hour, held constant."
+            "Opening uses the imbalance read now "
+            f"({market.imbalance_usd:+,.0f} USD: long minus short trades in the last minute); "
+            "closing assumes none. The borrow fee is "
+            f"{borrow:.5%} of the position per hour, charged on the full size and held constant."
         )
+    st.caption("**Oracle price:** no slippage; you pay fees to open and close, plus a borrow fee.")
     return JupiterView(result, market)
+
+
+def verdict_block(
+    phoenix: HoldingCost | None, jupiter: HoldingCost | None, symbol: str, size_usd: int,
+    hours: float, direction: str,
+) -> None:
+    """The answer to the page's question, in one sentence, at the top."""
+    setup = f"for a {direction.lower()} of {size_usd:,} USD of {symbol}, held {hours:g} h"
+    if phoenix is None or jupiter is None:
+        main, detail, accent = (
+            "No comparison for this size",
+            "A comparison needs both venues to fill this size. See the messages below.",
+            "rgba(128,128,128,0.6)",
+        )
+    else:
+        overlap = phoenix.upfront_low != phoenix.upfront_high
+        p_low, p_high = phoenix.total(hours)
+        j_total = jupiter.total(hours)[0]
+        winner = cheaper_venue(phoenix, jupiter, hours)
+        totals = f"Phoenix {pair(p_low, p_high, 'USD', overlap)} · Jupiter Perps {j_total:,.2f} USD"
+        if winner == "first":
+            saving = pair(j_total - p_high, j_total - p_low, "USD", overlap)
+            main, accent = f"Phoenix is cheaper by {saving}", BLUE
+        elif winner == "second":
+            saving = pair(p_low - j_total, p_high - j_total, "USD", overlap)
+            main, accent = f"Jupiter Perps is cheaper by {saving}", ORANGE
+        else:
+            main, accent = "Too close to call", "rgba(128,128,128,0.6)"
+            totals += " (the Phoenix range includes the Jupiter total)"
+        detail = f"Total cost to open, hold and close: {totals}."
+    st.markdown(
+        f'<div class="verdict" style="--accent:{accent}">'
+        f'<div class="verdict-main">{main}<span class="verdict-setup">{setup}</span></div>'
+        f'<div class="verdict-detail">{detail}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def comparison_block(
     phoenix: HoldingCost | None, jupiter: HoldingCost | None, size_usd: int, hours: float,
-    direction: str,
 ) -> None:
-    st.markdown("#### Comparison")
-    st.caption(f"{direction} {size_usd:,} USD held {hours:g} hours")
+    venue_header("Side by side", "rgba(128,128,128,0.6)", f"{hours:g} h held")
     if phoenix is None or jupiter is None:
         st.info("A comparison needs both venues to fill this size.")
         return
     overlap = phoenix.upfront_low != phoenix.upfront_high
     p_low, p_high = phoenix.total(hours)
     j_total = jupiter.total(hours)[0]
-    winner = cheaper_venue(phoenix, jupiter, hours)
-    if winner == "first":
-        st.success(
-            f"**Phoenix is cheaper** by {j_total - p_high:,.2f} to {j_total - p_low:,.2f} USD."
-            if overlap
-            else f"**Phoenix is cheaper** by {j_total - p_low:,.2f} USD."
-        )
-    elif winner == "second":
-        st.success(
-            f"**Jupiter Perps is cheaper** by {p_low - j_total:,.2f} to {p_high - j_total:,.2f} USD."
-            if overlap
-            else f"**Jupiter Perps is cheaper** by {p_low - j_total:,.2f} USD."
-        )
-    else:
-        st.info("**Too close to call:** the Phoenix range includes the Jupiter total.")
     st.table(
         pd.DataFrame(
             {
-                "Total (USD)": [pair(p_low, p_high, "", overlap), f"{j_total:,.2f}"],
-                "Total (bp)": [
+                "USD": [pair(p_low, p_high, "", overlap), f"{j_total:,.2f}"],
+                "bp": [
                     pair(to_bps(p_low, size_usd), to_bps(p_high, size_usd), "", overlap),
                     f"{to_bps(j_total, size_usd):,.2f}",
                 ],
-                "Per hour held (USD)": [f"{phoenix.hourly:+,.4f}", f"{jupiter.hourly:+,.4f}"],
+                "USD per hour": [f"{phoenix.hourly:+,.4f}", f"{jupiter.hourly:+,.4f}"],
             },
             index=["Phoenix", "Jupiter Perps"],
         )
@@ -419,13 +484,13 @@ def comparison_block(
     ]
     found = sorted(h for h in crossings if h is not None)
     if not found:
-        st.caption("Holding longer never changes which venue is cheaper (at today's rates).")
+        st.caption("**Break-even:** holding longer never changes which venue is cheaper at today's rates. A negative amount per hour is earned while the position is open.")
     elif len(found) == 1 or abs(found[0] - found[1]) < 0.05:
-        st.caption(f"The cheaper venue changes after about {found[0]:,.1f} h (at today's rates).")
+        st.caption(f"**Break-even:** the cheaper venue changes after about {found[0]:,.1f} h (at today's rates).")
     else:
         st.caption(
-            f"The cheaper venue changes after about {found[0]:,.1f} to {found[1]:,.1f} h "
-            "(at today's rates)."
+            f"**Break-even:** the cheaper venue changes after about {found[0]:,.1f} to "
+            f"{found[1]:,.1f} h (at today's rates)."
         )
 
 
@@ -434,7 +499,7 @@ VENUE_COLORS = alt.Scale(domain=["Phoenix", "Jupiter Perps"], range=[BLUE, ORANG
 
 
 def size_chart(phoenix: PhoenixView, jupiter: JupiterView, direction: str) -> None:
-    st.markdown("**Open-and-close cost in bp, by size in USD (log scale)**")
+    st.caption("Open-and-close cost by position size.")
     book, rows = phoenix.book, []
     bids, asks = book.pairs("bids"), book.pairs("asks")
     for size in CHART_SIZES:
@@ -449,19 +514,20 @@ def size_chart(phoenix: PhoenixView, jupiter: JupiterView, direction: str) -> No
             rows.append({"Venue": "Jupiter Perps", "Size": size, "Low": bp, "High": bp})
     frame = pd.DataFrame(rows)
     base = alt.Chart(frame).encode(
-        x=alt.X("Size:Q", title=None, scale=alt.Scale(type="log"), axis=alt.Axis(format="~s")),
+        x=alt.X("Size:Q", title="Position size (USD, log scale)", scale=alt.Scale(type="log"),
+                axis=alt.Axis(format="~s")),
         color=alt.Color("Venue:N", scale=VENUE_COLORS, legend=alt.Legend(orient="top", title=None)),
         tooltip=["Venue:N", alt.Tooltip("Size:Q", format=",.0f"),
                  alt.Tooltip("Low:Q", format=".2f"), alt.Tooltip("High:Q", format=".2f")],
     )
-    layers = base.mark_line(strokeWidth=2, point=True).encode(y=alt.Y("Low:Q", title=None))
+    layers = base.mark_line(strokeWidth=2, point=True).encode(y=alt.Y("Low:Q", title="Cost (bp)"))
     if phoenix.overlap:
         layers = layers + base.mark_area(opacity=0.2).encode(y="Low:Q", y2="High:Q")
     st.altair_chart(layers.properties(height=CHART_HEIGHT))
 
 
 def depth_chart(phoenix: PhoenixView) -> None:
-    st.markdown("**Phoenix book: cumulative USD within 1%, by price**")
+    st.caption("USD available at or better than each price, within 1% of the middle.")
     depth = []
     for label, side in (("Bids (buyers)", "bids"), ("Asks (sellers)", "asks")):
         running = 0.0
@@ -473,8 +539,8 @@ def depth_chart(phoenix: PhoenixView) -> None:
         alt.Chart(pd.DataFrame(depth))
         .mark_line(interpolate="step-after", strokeWidth=2)
         .encode(
-            x=alt.X("Price:Q", title=None, scale=alt.Scale(zero=False)),
-            y=alt.Y("Depth:Q", title=None, axis=alt.Axis(format="~s")),
+            x=alt.X("Price:Q", title="Price (USD)", scale=alt.Scale(zero=False)),
+            y=alt.Y("Depth:Q", title="Cumulative depth (USD)", axis=alt.Axis(format="~s")),
             color=alt.Color(
                 "Side:N",
                 scale=alt.Scale(domain=["Bids (buyers)", "Asks (sellers)"], range=[BLUE, ORANGE]),
@@ -488,7 +554,7 @@ def depth_chart(phoenix: PhoenixView) -> None:
 
 
 def hours_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None, hours: float) -> None:
-    st.markdown("**Total cost in USD, by hours held**")
+    st.caption("Where the lines cross, the cheaper venue changes.")
     if phoenix is None or jupiter is None:
         st.caption("Needs both venues to fill this size.")
         return
@@ -502,9 +568,9 @@ def hours_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None, hours:
             low, high = venue.total(held)
             points.append({"Hours": held, "Venue": name, "Low": low, "High": high,
                            "Cost": (low + high) / 2})
-    base = alt.Chart(pd.DataFrame(points)).encode(x=alt.X("Hours:Q", title=None))
+    base = alt.Chart(pd.DataFrame(points)).encode(x=alt.X("Hours:Q", title="Hours held"))
     layers = base.mark_line(strokeWidth=2).encode(
-        y=alt.Y("Cost:Q", title=None),
+        y=alt.Y("Cost:Q", title="Total cost (USD)"),
         color=alt.Color("Venue:N", scale=VENUE_COLORS, legend=alt.Legend(orient="top", title=None)),
         tooltip=["Venue:N", alt.Tooltip("Hours:Q", format=".1f"),
                  alt.Tooltip("Low:Q", format=",.2f"), alt.Tooltip("High:Q", format=",.2f")],
@@ -517,19 +583,23 @@ def hours_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None, hours:
 
 
 def results(symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool) -> None:
-    left, middle, right = st.columns([5, 5, 4])
-    with left:
+    answer = st.container()  # filled last, shown first
+    left, middle, right = st.columns([5, 5, 5])
+    with left, st.container(border=True):
         phoenix = phoenix_block(symbol, size_usd, direction, hours, live_mode)
-    with middle:
+    with middle, st.container(border=True):
         jupiter = jupiter_block(symbol, size_usd, direction, hours, live_mode)
+    with right, st.container(border=True):
+        comparison_block(phoenix.cost, jupiter.cost, size_usd, hours)
+    with answer:
+        verdict_block(phoenix.cost, jupiter.cost, symbol, size_usd, hours, direction)
     with right:
-        comparison_block(phoenix.cost, jupiter.cost, size_usd, hours, direction)
-    first, second, third = st.columns([5, 5, 4])
-    with first:
+        by_size, book_depth, by_hours = st.tabs(["By size", "Phoenix depth", "By hours held"])
+    with by_size:
         size_chart(phoenix, jupiter, direction)
-    with second:
+    with book_depth:
         depth_chart(phoenix)
-    with third:
+    with by_hours:
         hours_chart(phoenix.cost, jupiter.cost, hours)
 
 
@@ -541,26 +611,48 @@ except FileNotFoundError as problem:
     st.stop()
 
 with st.sidebar:
-    st.markdown("### Solana Perps Cost Comparator")
+    st.markdown("#### Perps Cost Comparator")
+    st.caption("Phoenix vs Jupiter Perps on Solana: fees, slippage and holding costs.")
     mode = st.radio(
         "Data", ["Live", "Saved snapshot"], horizontal=True,
         help="Live reads Solana every few seconds. The snapshot is a fixed reading for repeatable numbers.",
     )
-    symbol = st.selectbox("Market", MARKETS)
-    direction = st.radio("Direction", ["Long", "Short"], horizontal=True)
+    st.markdown('<div class="side-section">Your trade</div>', unsafe_allow_html=True)
+    symbol = st.selectbox("Market", MARKETS, help="The perpetual futures market to trade.")
+    direction = st.radio(
+        "Direction", ["Long", "Short"], horizontal=True,
+        help="Long profits if the price rises, short if it falls. It changes who pays funding.",
+    )
     size_usd = st.number_input(
-        "Position size (USD)", min_value=100, max_value=50_000_000, value=10_000, step=1_000
+        "Position size (USD)", min_value=100, max_value=50_000_000, value=10_000, step=1_000,
+        help="Notional value of the position, not the collateral posted.",
     )
     hours = st.number_input(
-        "Holding time (hours)", min_value=0.0, max_value=8_760.0, value=24.0, step=1.0
+        "Holding time (hours)", min_value=0.0, max_value=8_760.0, value=24.0, step=1.0,
+        help="How long the position stays open before it is closed. 0 = open and close at once.",
     )
-    st.caption(
-        "What does it cost to open a perpetual futures position, hold it and close it? "
-        "Phoenix and Jupiter Perps compared on fees, slippage and holding costs."
-    )
+    with st.expander("How to read this page"):
+        st.markdown(
+            """
+- **Total cost** = open + close + holding cost. Price moves (your profit or loss) are not included.
+- **Slippage**: on an order book, a market order fills at worse prices as it uses up each level.
+- **Funding** (Phoenix): paid hourly between longs and shorts. Negative means you receive it.
+- **Borrow fee** (Jupiter): paid hourly on the full position size.
+- **bp**: basis point, 0.01% of the position size.
+"""
+        )
 live_mode = mode == "Live"
 
-live_price()
+title, price = st.columns([3, 2], vertical_alignment="center")
+with title:
+    st.markdown(
+        '<div class="app-title">Solana Perps Cost Comparator</div>'
+        '<div class="app-subtitle">Which venue costs less to open, hold and close a perpetual '
+        "futures position: Phoenix or Jupiter Perps?</div>",
+        unsafe_allow_html=True,
+    )
+with price:
+    live_price()
 
 st.fragment(results, run_every=FAST_SECONDS if live_mode else None)(
     symbol, size_usd, direction, hours, live_mode
@@ -589,3 +681,8 @@ with st.expander("Assumptions and limits"):
 - **Not included:** network fees, fee discounts and tiers, limit orders and liquidation.
 """
     )
+st.caption(
+    "Data: Solana accounts read through a public RPC server (Phoenix, Jupiter Perps, Pyth). "
+    "No venue APIs, wallets or keys. For education only, not investment advice. "
+    "How the numbers are checked: README.md and docs/phoenix-verification.md."
+)

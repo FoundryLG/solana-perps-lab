@@ -133,6 +133,7 @@ Run `pytest`. Each test compares the code with a number checked independently:
 - `tests/test_funding.py`: the projection reproduces Phoenix's Rust calculator on real account bytes
   (relative difference below 1e-9) and the documented formula worked by hand (no premium, a premium
   inside the band, above it, negative); the cap; funding cost signs for longs and shorts.
+- `tests/test_phoenix_by_hand.py`: Phoenix numbers worked by hand from the saved 2026-12-01 files: a 150 SOL round trip (slippage and fees), funding for SOL, BTC and ETH against Phoenix's published formula, and the projection against the funding Phoenix actually settled between the two saved files. Summary in docs/phoenix-verification.md.
 - `tests/test_comparison.py`: totals, break-even and "cheaper" worked by hand on made-up numbers.
 - `tests/test_overlap.py`: the two bounding resolutions and the cost range worked by hand on a small book;
   fees on both ends; the range collapses for a book that does not overlap; low never exceeds high.
@@ -142,7 +143,7 @@ Run `pytest`. Each test compares the code with a number checked independently:
   last-usable fallbacks, an oversized trade is refused on both venues, and the assumptions are shown.
 - `tests/test_orderbook.py`: fill prices match a second method (cumulative depth); identities such as
   a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
-  books. Still to add: a hand-worked example calculated by a team member.
+  books. A hand-worked example on the real saved book is in tests/test_phoenix_by_hand.py.
 - `tests/test_venues.py`: invalid books are rejected, crossed books are flagged, save and reload, and
   checks on the saved snapshots (books ordered and uncrossed, fee equal to the documented base fee).
 - `cargo test --locked --manifest-path phoenix_reader/Cargo.toml` (optional): the Rust program that
@@ -173,6 +174,7 @@ reruns from top to bottom on every click), with caching, layout and deployment.
 ## Team contributions
 | Name | GitHub username | Main contributions |
 |---|---|---|
+| Jacob Shelton | jshelt03 | Page design (app.py); Phoenix verification (tests/test_phoenix_by_hand.py, docs/phoenix-verification.md) |
 | | | |
 
 ---

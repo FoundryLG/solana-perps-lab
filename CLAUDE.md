@@ -51,7 +51,7 @@ period. Data flows one way:
 
 **Current state:** live page with SOL price, Phoenix and Jupiter fees, slippage, holding costs, a
 comparison with break-even, and fallbacks. Layout: wide, controls in the sidebar, a slim live-price row,
-then three columns (Phoenix, Jupiter, comparison) and a row of three charts, sized to fit one screen
+then an answer banner and three columns (Phoenix, Jupiter, comparison with the charts as tabs below it), sized to fit one screen
 (about 1366x768 and up) without scrolling; long text goes in expanders. Keep it that way: check with a
 screenshot after layout changes. Page logic is one fragment, `results`, in `app.py`.
 

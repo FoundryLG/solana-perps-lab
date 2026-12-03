@@ -42,6 +42,7 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
   borrow figures once they are shown.
 - 2026-12-01: layout changed to a wide one-screen dashboard (sidebar controls, three columns, three small
   charts); checked by screenshot at 1920x1080, 1440x800 (no scrolling) and 1366x768 (2 px over).
+- 2026-12-02: page redesigned (Jacob): answer banner, a card per venue, charts as tabs under the comparison. Fits 1440x900; at 1366x768 only the assumptions expander is below the fold.
 
 ## Next steps
 1. Done: repo setup; order-book formulas; Phoenix reader and snapshot; Jupiter test; first page.
@@ -71,5 +72,5 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 - Publishing decoded on-chain data: confirm with the instructor.
 - Jupiter: the on-chain IDL states no license. Only the per-position size limit is read; pool
   liquidity and global long/short caps are not checked.
-- Hand-worked order-book example from a team member (test reference).
+- Done 2026-12-02 (Jacob): hand-worked order-book and funding examples in tests/test_phoenix_by_hand.py.
 - Teammates' names and GitHub usernames.
