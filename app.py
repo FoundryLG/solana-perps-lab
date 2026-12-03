@@ -41,7 +41,7 @@ SERVER_ERRORS = (OSError, ValueError, RuntimeError)  # includes "waiting to retr
 
 st.set_page_config(
     page_title="Solana Perps Cost Comparator",
-    page_icon="📈",
+    page_icon=":material/candlestick_chart:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -63,7 +63,12 @@ div[data-testid="stVerticalBlock"] {gap: 0.5rem;}
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {font-size: 0.8rem;}
 .app-title {font-size: 1.55rem; font-weight: 700; line-height: 1.2; margin: 0;}
 .app-subtitle {opacity: 0.75; font-size: 0.95rem; margin-top: 0.2rem;}
+.icon {font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal;
+  line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap;
+  -webkit-font-feature-settings: 'liga'; font-feature-settings: 'liga'; vertical-align: -0.18em;}
 .venue-head {display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.1rem;}
+.venue-icon {font-size: 1.35rem; opacity: 0.9;}
+.verdict-main .icon {font-size: 1.5rem; color: var(--accent); margin-right: 0.35rem;}
 .venue-dot {width: 0.7rem; height: 0.7rem; border-radius: 50%; display: inline-block;}
 .venue-name {font-size: 1.15rem; font-weight: 650;}
 .venue-kind {font-size: 0.78rem; opacity: 0.7; border: 1px solid rgba(128,128,128,0.4);
@@ -241,9 +246,9 @@ def pair(low: float, high: float, unit: str, overlap: bool, sign: bool = False) 
     return f"{text} {unit}".strip()
 
 
-def venue_header(name: str, color: str, kind: str) -> None:
+def venue_header(name: str, color: str, kind: str, icon: str) -> None:
     st.markdown(
-        f'<div class="venue-head"><span class="venue-dot" style="background:{color}"></span>'
+        f'<div class="venue-head"><span class="icon venue-icon" style="color:{color}">{icon}</span>'
         f'<span class="venue-name">{name}</span><span class="venue-kind">{kind}</span></div>',
         unsafe_allow_html=True,
     )
@@ -263,7 +268,7 @@ class PhoenixView:
 def phoenix_block(
     symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool
 ) -> PhoenixView:
-    venue_header("Phoenix", BLUE, "order book")
+    venue_header("Phoenix", BLUE, "order book", "menu_book")
     book, fee, source = phoenix_reading(symbol, live_mode)
     describe(source, f"the {symbol} book", book.time_utc, book.slot)
     bids, asks = book.pairs("bids"), book.pairs("asks")
@@ -313,7 +318,7 @@ def phoenix_block(
             index=["Open and close", f"Funding, {hours:g} h"],
         )
     )
-    with st.expander("Cost breakdown"):
+    with st.expander("Cost breakdown", icon=":material/receipt_long:"):
         parts = {
             "Slippage buying": "buy_slippage",
             "Slippage selling": "sell_slippage",
@@ -359,7 +364,7 @@ class JupiterView:
 def jupiter_block(
     symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool
 ) -> JupiterView:
-    venue_header("Jupiter Perps", ORANGE, "oracle pool")
+    venue_header("Jupiter Perps", ORANGE, "oracle pool", "water_drop")
     market, read_at, source = jupiter_reading(symbol, live_mode)
     describe(source, f"the {symbol} fee settings", read_at, market.slot)
     if size_usd > market.max_position_usd:
@@ -395,7 +400,7 @@ def jupiter_block(
             index=["Open and close", f"Borrow fee, {hours:g} h"],
         )
     )
-    with st.expander("Cost breakdown"):
+    with st.expander("Cost breakdown", icon=":material/receipt_long:"):
         legs = {"Fee to open": trip.opening, "Fee to close": trip.closing}
         st.table(
             pd.DataFrame(
@@ -425,7 +430,9 @@ def verdict_block(
 ) -> None:
     """The answer to the page's question, in one sentence, at the top."""
     setup = f"for a {direction.lower()} of {size_usd:,} USD of {symbol}, held {hours:g} h"
+    icon = "emoji_events"
     if phoenix is None or jupiter is None:
+        icon = "block"
         main, detail, accent = (
             "No comparison for this size",
             "A comparison needs both venues to fill this size. See the messages below.",
@@ -444,12 +451,13 @@ def verdict_block(
             saving = pair(p_low - j_total, p_high - j_total, "USD", overlap)
             main, accent = f"Jupiter Perps is cheaper by {saving}", ORANGE
         else:
-            main, accent = "Too close to call", "rgba(128,128,128,0.6)"
+            main, accent, icon = "Too close to call", "rgba(128,128,128,0.6)", "balance"
             totals += " (the Phoenix range includes the Jupiter total)"
         detail = f"Total cost to open, hold and close: {totals}."
     st.markdown(
         f'<div class="verdict" style="--accent:{accent}">'
-        f'<div class="verdict-main">{main}<span class="verdict-setup">{setup}</span></div>'
+        f'<div class="verdict-main"><span class="icon">{icon}</span>{main}'
+        f'<span class="verdict-setup">{setup}</span></div>'
         f'<div class="verdict-detail">{detail}</div></div>',
         unsafe_allow_html=True,
     )
@@ -458,7 +466,7 @@ def verdict_block(
 def comparison_block(
     phoenix: HoldingCost | None, jupiter: HoldingCost | None, size_usd: int, hours: float,
 ) -> None:
-    venue_header("Side by side", "rgba(128,128,128,0.6)", f"{hours:g} h held")
+    venue_header("Side by side", "rgba(128,128,128,0.9)", f"{hours:g} h held", "compare_arrows")
     if phoenix is None or jupiter is None:
         st.info("A comparison needs both venues to fill this size.")
         return
@@ -594,13 +602,37 @@ def results(symbol: str, size_usd: int, direction: str, hours: float, live_mode:
     with answer:
         verdict_block(phoenix.cost, jupiter.cost, symbol, size_usd, hours, direction)
     with right:
-        by_size, book_depth, by_hours = st.tabs(["By size", "Phoenix depth", "By hours held"])
+        by_size, book_depth, by_hours = st.tabs([":material/bar_chart: By size", ":material/stacked_line_chart: Phoenix depth",
+                                                  ":material/schedule: By hours held"])
     with by_size:
         size_chart(phoenix, jupiter, direction)
     with book_depth:
         depth_chart(phoenix)
     with by_hours:
         hours_chart(phoenix.cost, jupiter.cost, hours)
+
+
+def theme_switch() -> None:
+    """Light or dark mode for this browser.
+
+    Streamlit has no command to change the theme from Python. It remembers each visitor's
+    choice (the Settings menu) in the browser's local storage, so the toggle writes that same
+    choice and reloads the page. The storage key below is Streamlit's own (version 1.68); if a
+    later Streamlit changes it, the toggle stops working but the Settings menu still does.
+    """
+    current = st.context.theme.type  # "light" or "dark", as the browser shows it now
+    dark = st.toggle(
+        ":material/dark_mode: Dark mode", value=current == "dark",
+        help="Switches this browser between light and dark mode. The page reloads and the "
+        "inputs return to their defaults.",
+    )
+    wanted = "Dark" if dark else "Light"
+    if current is not None and wanted.lower() != current:
+        st.html(
+            "<script>localStorage.setItem('stActiveTheme-' + window.location.pathname + '-v2', "
+            f"JSON.stringify('{wanted}')); window.location.reload();</script>",
+            unsafe_allow_javascript=True,
+        )
 
 
 # ---- page
@@ -611,27 +643,27 @@ except FileNotFoundError as problem:
     st.stop()
 
 with st.sidebar:
-    st.markdown("#### Perps Cost Comparator")
+    st.markdown("#### :material/candlestick_chart: Perps Cost Comparator")
     st.caption("Phoenix vs Jupiter Perps on Solana: fees, slippage and holding costs.")
     mode = st.radio(
-        "Data", ["Live", "Saved snapshot"], horizontal=True,
+        ":material/sensors: Data", ["Live", "Saved snapshot"], horizontal=True,
         help="Live reads Solana every few seconds. The snapshot is a fixed reading for repeatable numbers.",
     )
     st.markdown('<div class="side-section">Your trade</div>', unsafe_allow_html=True)
-    symbol = st.selectbox("Market", MARKETS, help="The perpetual futures market to trade.")
+    symbol = st.selectbox(":material/token: Market", MARKETS, help="The perpetual futures market to trade.")
     direction = st.radio(
-        "Direction", ["Long", "Short"], horizontal=True,
+        ":material/swap_vert: Direction", ["Long", "Short"], horizontal=True,
         help="Long profits if the price rises, short if it falls. It changes who pays funding.",
     )
     size_usd = st.number_input(
-        "Position size (USD)", min_value=100, max_value=50_000_000, value=10_000, step=1_000,
+        ":material/payments: Position size (USD)", min_value=100, max_value=50_000_000, value=10_000, step=1_000,
         help="Notional value of the position, not the collateral posted.",
     )
     hours = st.number_input(
-        "Holding time (hours)", min_value=0.0, max_value=8_760.0, value=24.0, step=1.0,
+        ":material/schedule: Holding time (hours)", min_value=0.0, max_value=8_760.0, value=24.0, step=1.0,
         help="How long the position stays open before it is closed. 0 = open and close at once.",
     )
-    with st.expander("How to read this page"):
+    with st.expander("How to read this page", icon=":material/menu_book:"):
         st.markdown(
             """
 - **Total cost** = open + close + holding cost. Price moves (your profit or loss) are not included.
@@ -641,12 +673,14 @@ with st.sidebar:
 - **bp**: basis point, 0.01% of the position size.
 """
         )
+    theme_switch()
 live_mode = mode == "Live"
 
 title, price = st.columns([3, 2], vertical_alignment="center")
 with title:
     st.markdown(
-        '<div class="app-title">Solana Perps Cost Comparator</div>'
+        '<div class="app-title"><span class="icon" style="color:#2a78d6">candlestick_chart</span> '
+        "Solana Perps Cost Comparator</div>"
         '<div class="app-subtitle">Which venue costs less to open, hold and close a perpetual '
         "futures position: Phoenix or Jupiter Perps?</div>",
         unsafe_allow_html=True,
@@ -658,7 +692,7 @@ st.fragment(results, run_every=FAST_SECONDS if live_mode else None)(
     symbol, size_usd, direction, hours, live_mode
 )
 
-with st.expander("Assumptions and limits"):
+with st.expander("Assumptions and limits", icon=":material/info:"):
     st.markdown(
         """
 - **Phoenix depth is an upper bound.** Spline quotes make up most of its book, and the risk limits

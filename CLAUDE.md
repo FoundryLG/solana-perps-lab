@@ -71,6 +71,7 @@ screenshot after layout changes. Page logic is one fragment, `results`, in `app.
   borrow fee. `tests/fixtures/` holds real account bytes for its decoder; Jupiter's docs worked
   examples are the references for its formulas.
 - Never make the page depend on Rust, cargo or the Solana CLI.
+- The Dark mode toggle in `app.py` writes Streamlit's own browser setting (`stActiveTheme-<path>-v2`, Streamlit 1.68) and reloads. After a Streamlit upgrade, check it still switches; the Settings menu always works.
 - Do not call venue APIs. Phoenix's terms restrict automated access to its services, and Jupiter's
   API license bars sharing its data.
 
