@@ -49,7 +49,7 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 3. Done: `jupiter.py`, first Jupiter snapshot, fee, price impact and borrow formulas, tests.
 4. Done: holding time, Phoenix funding projection, Jupiter borrow cost, comparison and break-even.
 5. Done: funding projection checked against a real settlement; README filled in.
-6. Critic review, deploy, screenshots. Overlap range still unverified against a real trade.
+6. Done: critic review, deploy (https://perps-lab.streamlit.app/), screenshots. Overlap range still unverified against a real trade.
 
 - 2026-12-01: live finding: SOL book overlapped in 38 of 40 reads, BTC 0 of 8, ETH 1 of 8. Reading again
   does not help (the overlap persists), so live SOL mostly shows the last usable reading or the snapshot.

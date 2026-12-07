@@ -2,7 +2,9 @@
 
 MSF 8615 Derivatives, Villanova University · Team: Luis G., Jacob Shelton, Luke Martini
 
-**Live app:** [Streamlit link, once deployed]
+**Live app:** https://perps-lab.streamlit.app/
+
+Backup screenshots (2026-12-07): [saved snapshot](docs/screenshots/saved-snapshot.png), [Phoenix depth](docs/screenshots/phoenix-depth.png), [live, dark mode](docs/screenshots/live-dark.png).
 
 ## The question
 For a given market, side, position size and holding period, which Solana perpetual futures venue (Phoenix or Jupiter Perps) costs least to enter, hold and exit?

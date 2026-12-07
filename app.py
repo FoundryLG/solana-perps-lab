@@ -57,6 +57,9 @@ div[data-testid="stVerticalBlock"] {gap: 0.5rem;}
 [data-testid="stMetricLabel"] p {font-size: 0.8rem; opacity: 0.75; text-transform: uppercase;
   letter-spacing: 0.04em;}
 [data-testid="stMetricValue"] {font-size: 1.6rem; font-weight: 650;}
+/* A cost range wraps onto a second line instead of being cut off */
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {white-space: normal !important;
+  overflow: visible !important; text-overflow: clip !important;}
 [data-testid="stTable"] table {font-size: 0.9rem;}
 [data-testid="stTable"] td, [data-testid="stTable"] th {padding: 0.25rem 0.6rem;}
 [data-testid="stCaptionContainer"] {line-height: 1.35;}
