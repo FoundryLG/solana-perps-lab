@@ -26,6 +26,7 @@ to explain at the demo.
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Make the page more professional and easier to approach | New layout in `app.py`: the answer in a banner at the top, one card per venue, short plain-English captions with details moved into tooltips and expanders, a glossary in the sidebar, charts as tabs beside the comparison, blue accent in `.streamlit/config.toml` (follows light or dark mode). The data reading and fallback functions were copied unchanged from the old `app.py` by a script; no formula changed | pytest, all tests pass, `tests/test_app.py` unchanged; screenshots at 1440x900 (light) and 1366x768 (dark); live and saved-snapshot modes checked by eye in the Codespace |
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Confirm that the Phoenix calculations are correct | Added `tests/test_phoenix_by_hand.py` and `docs/phoenix-verification.md`: a 150 SOL round trip worked by hand on the saved book (11.93 USD), funding for SOL, BTC and ETH against Phoenix's published formula, and against the funding Phoenix actually settled between the two saved files | Expected values worked by hand from the files in `data/` and Phoenix's fee and funding docs (read 2026-12-02); breaking the book-walk and funding code on purpose made the new tests fail; all tests pass |
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Add icons and a light/dark mode switch | Material icons on the inputs, venue headers, answer banner, tabs and expanders; a Dark mode toggle in the sidebar that saves the same choice as Streamlit's Settings menu in the browser and reloads the page (Streamlit has no command for this; the storage key is Streamlit 1.68's own). No formula changed | pytest, all tests pass; switched light to dark and back in a headless browser and checked the page color and the saved choice; screenshots checked |
+| 2026-12-07 | Luke M. | Claude (Claude Code with Claude in Chrome), Claude Opus 5.5 | Read the course instructions and rubric, find what is missing, fill in the README, and run examiner practice | README: team line, status, inputs and outputs, limitations, AI use and team table, drafted by Claude from app.py, PLAN.md, the README's method section and docs/phoenix-verification.md, committed from Luke's account in his browser at his request (bd5dfba). Examiner practice: Claude followed .github/agents/examiner.agent.md and asked the questions; Luke's answers 2-5 were reworded from example answers Claude gave when he asked (disclosed in section 3) | Each README claim compared with app.py, PLAN.md and docs/phoenix-verification.md; the $11.93 figure checked in docs/phoenix-verification.md; tests workflow passed on bd5dfba (GitHub Actions run 12) |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every
@@ -40,22 +41,35 @@ second agent's opinion is not proof.
 Before the demo, run the examiner agent with `RUBRIC.md` and paste its report here. Practice scores
 do not determine grades.
 
-- Date and commit reviewed:
-- Team members (3-5), GitHub usernames, and own-commit links:
-- Evidence inspected and evidence it could not see:
+- Date and commit reviewed: 2026-12-07, commit [bd5dfba](https://github.com/FoundryLG/solana-perps-lab/commit/bd5dfba). Run in Claude (Claude Opus 5.5) following `.github/agents/examiner.agent.md`, in the same session that edited the README, not a fresh one.
+- Team members (3-5), GitHub usernames, and own-commit links: Luis G., FoundryLG, [680c7ef](https://github.com/FoundryLG/solana-perps-lab/commit/680c7ef); Jacob Shelton, jshelt03, [619f47f](https://github.com/FoundryLG/solana-perps-lab/commit/619f47f); Luke Martini, lukemartini15, [bd5dfba](https://github.com/FoundryLG/solana-perps-lab/commit/bd5dfba). Roster as Luke gave it; Luis's surname not supplied.
+- Evidence inspected and evidence it could not see: read RUBRIC.md, README.md, PLAN.md, AI_LOG.md, app.py, docs/phoenix-verification.md, the commit history and the GitHub Actions results (tests passed on every commit, including bd5dfba). Not seen: a deployed Streamlit app (none yet), the app running, and local test output. Tests were not run by the examiner.
+- Who answered: only Luke Martini; Luis and Jacob were not present. Luke answered question 1 unaided. For questions 2 to 5 he asked for help and reworded example answers or explanations given by Claude, so these show what he can repeat, not what he worked out alone.
+
+Questions and answer summaries:
+
+1. *What question does the app answer, and why does venue choice matter?* Luke: shows which venue is cheaper for a perpetual futures position, counting fees, spread and funding, and gives a break-even point. Feedback: correct; name both venues (Phoenix, Jupiter Perps), the inputs (market, side, size, holding time), and that one is an order book and the other an oracle pool.
+2. *How is the Phoenix cost to open and close a 10,000 USD SOL long computed, and in what units?* Luke (with AI help): quantity = size / mid; the buy walks the asks and the close walks back, each worse than mid; 0.035% taker fee (about 3.50 USD) on both trades; total in USD and basis points; "cannot fill" if depth runs out. Feedback: correct; define mid as halfway between best bid and ask, note slippage includes half the spread, and the close sells into the bids.
+3. *How do you know the Phoenix number is right?* Luke (with AI help): Jacob worked a 150 SOL round trip by hand on the saved 2026-12-01 book, 11.93 USD, equal to the code, locked in by tests/test_phoenix_by_hand.py. Feedback: correct, confirmed in docs/phoenix-verification.md (11.928 USD, 10.85 bp, equal to 1e-9). It matches the code run on the saved snapshot, not a live reading. Also cite the comparison with Phoenix's Rust decoder and the real 22:00 UTC funding settlement.
+4. *What happens when the SOL book overlaps?* Luke (with AI help): Phoenix's cost is shown as a range because Phoenix re-prices overlapping quotes by an unpublished method; a venue is called cheaper only if it wins against the other's best case, otherwise "Too close to call"; the one-tick assumption is unverified and listed as a limitation. Feedback: correct; be ready to say what the low and high ends assume.
+5. *Name one team decision and why.* Luke (with AI help): read on-chain accounts instead of venue APIs, after holding back Phoenix API data over its terms of use; public data reflects the actual trading state and allowed checking the parser against Phoenix's open-source code on the same bytes; the cost is RPC rate limits, handled by falling back to the last good reading or the snapshot, which the page discloses. Feedback: correct and well reasoned.
 
 | Criterion | Level | Maximum | Awarded | Evidence and next step |
 |---|---|---|---|---|
-| 1. Finance | | 25 | | |
-| 2. Verification | | 25 | | |
-| 3. Working app | | 10 | | |
-| 4. Data and privacy | | 10 | | |
-| 5. Agent supervision | | 10 | | |
-| 6. Group presentation and demo (practice) | | 15 | | |
+| 1. Finance | 4 | 25 | 25.00 | A bounded question; method, units and signs documented in README Method; observed versus assumed now stated in Limitations. Next: keep the demo claims inside the stated scope (constant rates, no price moves). |
+| 2. Verification | 4 | 25 | 25.00 | Independent benchmarks: documented examples, Phoenix's Rust code on real bytes, hand calculations on saved data, a real funding settlement; tolerances stated; tests pass in GitHub Actions. Next: a Jupiter check against a real trade, and note what the tests cannot establish (slide prices, large-premium funding). |
+| 3. Working app | not assessed | 10 | not assessed | No deployed app to inspect and the examiner cannot run it; tests/test_app.py passes in CI. Next: deploy on Streamlit Community Cloud, add the link to the README, and keep screenshots as a backup. |
+| 4. Data and privacy | 3 | 10 | 8.50 | Sources, dates, slots and terms documented per file; no keys or wallet. Gap: permission to publish decoded on-chain data is "not yet confirmed". Next: confirm with the instructor and record the answer. |
+| 5. Agent supervision | 2 | 10 | 6.50 | AI use logged in detail with checks, but no critic review is recorded, and this examiner run was not in a fresh session. Next: run the critic in a new session, log each finding and the fix or reason. |
+| 6. Group presentation and demo (practice) | 2 | 15 | 9.75 | One member answered; answers 2-5 were reworded from AI examples. Content was correct, but unaided explanation was shown only for question 1. Next: every member practices one question out loud without notes, including the overlap range and the Phoenix check. |
 
 | Student | GitHub username | Own-account commit link | Criterion 7 (5 or 0) |
 |---|---|---|---|
-| | | | |
+| Luis G. | FoundryLG | [680c7ef](https://github.com/FoundryLG/solana-perps-lab/commit/680c7ef) | 5 |
+| Jacob Shelton | jshelt03 | [619f47f](https://github.com/FoundryLG/solana-perps-lab/commit/619f47f) | 5 |
+| Luke Martini | lukemartini15 | [bd5dfba](https://github.com/FoundryLG/solana-perps-lab/commit/bd5dfba) | 5 |
+
+Assessed team points: 74.75 of 85 available (criterion 3 not assessed, so no complete total out of 95). These are practice estimates; the instructor determines grades. This review does not prove numerical correctness, privacy compliance, or that every student understands the whole app.
 
 Use the level conversion in `RUBRIC.md`. Mark evidence the examiner could not see "not assessed",
 and report a complete total only when every criterion is assessed.
