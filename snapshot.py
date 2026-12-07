@@ -247,7 +247,8 @@ def save_phoenix_today(today: str) -> None:
     save_books(book_path, [(book, attempts) for book, _, attempts in readings])
     save_market_states(state_path, states)
     for book, _, attempts in readings:
-        print(f"{book.symbol}: slot {book.slot}, uncrossed on read {attempts}")
+        state = "still overlapping after" if book.is_crossed else "uncrossed on"
+        print(f"{book.symbol}: slot {book.slot}, {state} read {attempts}")
     print(f"Saved {book_path.name} and {state_path.name}")
 
 
@@ -273,7 +274,10 @@ def save_jupiter_today(today: str) -> None:
     if path.exists():
         print("Jupiter: already saved today. Nothing changed.")
         return
-    save_jupiter(path, fetch_jupiter())
+    markets = fetch_jupiter()
+    if len(markets) != len(MARKETS):
+        raise ValueError("Jupiter is closed to new positions in a market: nothing saved")
+    save_jupiter(path, markets)
     print(f"Saved {path.name}")
 
 

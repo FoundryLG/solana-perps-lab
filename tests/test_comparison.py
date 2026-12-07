@@ -1,7 +1,7 @@
 """Checks for comparing venues over a holding period. Numbers are made up."""
 import pytest
 
-from pricing import HoldingCost, breakeven_hours, cheaper_venue
+from pricing import HoldingCost, breakeven_hours, cheaper_venue, verdicts_over_time
 
 
 def test_total_is_upfront_plus_hourly_times_hours():
@@ -45,3 +45,18 @@ def test_cheaper_venue_can_change_with_holding_time():
 def test_negative_hours_are_rejected():
     with pytest.raises(ValueError):
         HoldingCost(1.0, 1.0, 1.0).total(-1)
+
+
+def test_verdict_over_time_when_only_one_end_of_the_range_crosses():
+    # By hand: Phoenix 11 to 20 upfront, flat; second venue 17 upfront plus 0.1 an hour.
+    # Unclear until 17 + 0.1 h = 20, at 30 h; Phoenix cheaper afterwards
+    answers = verdicts_over_time(HoldingCost(11, 20, 0.0), HoldingCost(17, 17, 0.1))
+    assert [a for _, a in answers] == ["unclear", "first"]
+    assert answers[1][0] == pytest.approx(30)
+
+
+def test_verdict_over_time_with_both_ends_crossing():
+    # By hand: second reaches 12 at 20 h and 14 at 40 h
+    answers = verdicts_over_time(HoldingCost(12, 14, 0.0), HoldingCost(10, 10, 0.1))
+    assert [a for _, a in answers] == ["second", "unclear", "first"]
+    assert [h for h, _ in answers] == pytest.approx([0, 20, 40])

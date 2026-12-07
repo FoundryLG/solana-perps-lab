@@ -14,11 +14,11 @@ from funding import funding_cost
 from pricing import (
     HoldingCost,
     borrow_cost,
-    breakeven_hours,
     cheaper_venue,
     jupiter_round_trip,
     overlap_cost_range,
     to_bps,
+    verdicts_over_time,
 )
 from snapshot import (
     latest_funding_snapshot,
@@ -213,17 +213,17 @@ def jupiter_reading(symbol: str, live_mode: bool):
         except SERVER_ERRORS:
             reason = "the live read failed"
         else:
-            if context.jupiter:
+            if context.jupiter and symbol in context.jupiter:
                 good[("jupiter", symbol)] = (context.jupiter[symbol], context.read_at)
                 return context.jupiter[symbol], context.read_at, Source("live")
-            reason = "its accounts could not be decoded"
+            reason = "its accounts could not be decoded or the market is closed to new positions"
         if ("jupiter", symbol) in good:
             return (*good[("jupiter", symbol)], Source("last", reason))
     market = saved_jupiter(symbol)
     return market, market.time_utc, Source("saved", reason)
 
 
-def describe(source: Source, what: str, read_at: datetime, slot: int) -> None:
+def describe(source: Source, what: str, read_at: datetime, slot: int | None = None) -> None:
     age = seconds_since(read_at)
     if source.kind == "live":
         st.caption(f":green[●] Live: {what} read {read_at:%H:%M:%S} UTC, {age:.0f} s ago · slot {slot:,}")
@@ -263,6 +263,7 @@ class PhoenixView:
     fee: float
     mid: float
     overlap: bool
+    not_live: tuple[str, ...]  # inputs that did not come from a live reading
 
 
 def phoenix_block(
@@ -283,6 +284,13 @@ def phoenix_block(
 
     cost = overlap_cost_range(bids, asks, book.tick_usd, quantity, fee)
     rate, rate_time, funding_source = phoenix_funding(symbol, mid, live_mode)
+    if funding_source.kind != "live":
+        describe(funding_source, f"{symbol} funding", rate_time)
+    old = tuple(
+        name
+        for name, used in (("Phoenix book", source), ("Phoenix funding", funding_source))
+        if used.kind != "live"
+    )
     holding = funding_cost(quantity, direction.lower(), rate, hours)
     hourly = funding_cost(quantity, direction.lower(), rate, 1)
     if cost is None:
@@ -290,7 +298,7 @@ def phoenix_block(
             f"Cannot fill {size_usd:,} USD: the visible order book is not deep enough. "
             "No cost is shown for a partial fill."
         )
-        return PhoenixView(None, book, fee, mid, overlap)
+        return PhoenixView(None, book, fee, mid, overlap, old)
 
     low, high = cost
     result = HoldingCost(low.total, high.total, hourly)
@@ -348,17 +356,18 @@ def phoenix_block(
             f"an upper bound. Funding is {rate / mid:+.5%} of the position per hour ({who}), "
             "projected for the current hour and held constant. "
             f"Funding reading: {funding_source.kind}"
-            + (f" ({rate_time:%H:%M} UTC)." if funding_source.kind != "live" else ".")
+            + (f" ({rate_time:%Y-%m-%d %H:%M} UTC)." if funding_source.kind != "live" else ".")
         )
     you = "pay" if hourly > 0 else "receive" if hourly < 0 else "neither pay nor receive"
     st.caption(f"**Order book:** you pay slippage and fees, and as a {direction.lower()} you **{you}** funding.")
-    return PhoenixView(result, book, fee, mid, overlap)
+    return PhoenixView(result, book, fee, mid, overlap, old)
 
 
 @dataclass(frozen=True)
 class JupiterView:
     cost: HoldingCost | None
     market: object
+    not_live: tuple[str, ...]
 
 
 def jupiter_block(
@@ -367,12 +376,13 @@ def jupiter_block(
     venue_header("Jupiter Perps", ORANGE, "oracle pool", "water_drop")
     market, read_at, source = jupiter_reading(symbol, live_mode)
     describe(source, f"the {symbol} fee settings", read_at, market.slot)
+    old = ("Jupiter settings",) if source.kind != "live" else ()
     if size_usd > market.max_position_usd:
         st.error(
             f"Cannot fill {size_usd:,} USD: Jupiter's maximum for one {symbol} position is "
             f"{market.max_position_usd:,.0f} USD. No cost is shown."
         )
-        return JupiterView(None, market)
+        return JupiterView(None, market, old)
     trip = jupiter_round_trip(size_usd, direction.lower(), market.params, market.imbalance_usd)
     borrow = market.long_borrow_hourly if direction == "Long" else market.short_borrow_hourly
     hourly = borrow_cost(size_usd, borrow, 1)
@@ -421,12 +431,12 @@ def jupiter_block(
             f"{borrow:.5%} of the position per hour, charged on the full size and held constant."
         )
     st.caption("**Oracle price:** no slippage; you pay fees to open and close, plus a borrow fee.")
-    return JupiterView(result, market)
+    return JupiterView(result, market, old)
 
 
 def verdict_block(
     phoenix: HoldingCost | None, jupiter: HoldingCost | None, symbol: str, size_usd: int,
-    hours: float, direction: str,
+    hours: float, direction: str, not_live: tuple[str, ...] = (),
 ) -> None:
     """The answer to the page's question, in one sentence, at the top."""
     setup = f"for a {direction.lower()} of {size_usd:,} USD of {symbol}, held {hours:g} h"
@@ -453,7 +463,12 @@ def verdict_block(
         else:
             main, accent, icon = "Too close to call", "rgba(128,128,128,0.6)", "balance"
             totals += " (the Phoenix range includes the Jupiter total)"
-        detail = f"Total cost to open, hold and close: {totals}."
+        detail = (
+            f"Total cost to open, hold and close: {totals}. Phoenix's cost may be understated, "
+            "most for large sizes, because spline providers' risk limits are not applied."
+        )
+        if not_live:
+            detail += f" <b>Not live: {', '.join(not_live)}.</b>"
     st.markdown(
         f'<div class="verdict" style="--accent:{accent}">'
         f'<div class="verdict-main"><span class="icon">{icon}</span>{main}'
@@ -486,20 +501,22 @@ def comparison_block(
             index=["Phoenix", "Jupiter Perps"],
         )
     )
-    crossings = [
-        breakeven_hours(up, phoenix.hourly, jupiter.upfront_low, jupiter.hourly)
-        for up in (phoenix.upfront_low, phoenix.upfront_high)
+    st.caption(f"**Break-even:** {breakeven_text(phoenix, jupiter)}")
+
+
+def breakeven_text(phoenix: HoldingCost, jupiter: HoldingCost) -> str:
+    """Which venue is cheaper at each holding time, in words."""
+    names = {"first": "Phoenix is cheaper", "second": "Jupiter Perps is cheaper",
+             "unclear": "it is too close to call"}
+    answers = verdicts_over_time(phoenix, jupiter)
+    if len(answers) == 1:
+        return (f"{names[answers[0][1]]} at any holding time, at today's rates. A negative amount "
+                "per hour is earned while the position is open.")
+    parts = [
+        f"{names[answer]} until about {end:,.1f} h"
+        for (_, answer), (end, _) in zip(answers, answers[1:])
     ]
-    found = sorted(h for h in crossings if h is not None)
-    if not found:
-        st.caption("**Break-even:** holding longer never changes which venue is cheaper at today's rates. A negative amount per hour is earned while the position is open.")
-    elif len(found) == 1 or abs(found[0] - found[1]) < 0.05:
-        st.caption(f"**Break-even:** the cheaper venue changes after about {found[0]:,.1f} h (at today's rates).")
-    else:
-        st.caption(
-            f"**Break-even:** the cheaper venue changes after about {found[0]:,.1f} to "
-            f"{found[1]:,.1f} h (at today's rates)."
-        )
+    return f"{', then '.join(parts)}, then {names[answers[-1][1]]} (at today's rates)."
 
 
 CHART_HEIGHT = 225
@@ -543,50 +560,53 @@ def depth_chart(phoenix: PhoenixView) -> None:
             running += price * available
             if abs(price / phoenix.mid - 1) <= 0.01:
                 depth.append({"Price": price, "Depth": running, "Side": label})
-    st.altair_chart(
-        alt.Chart(pd.DataFrame(depth))
-        .mark_line(interpolate="step-after", strokeWidth=2)
-        .encode(
-            x=alt.X("Price:Q", title="Price (USD)", scale=alt.Scale(zero=False)),
-            y=alt.Y("Depth:Q", title="Cumulative depth (USD)", axis=alt.Axis(format="~s")),
-            color=alt.Color(
-                "Side:N",
-                scale=alt.Scale(domain=["Bids (buyers)", "Asks (sellers)"], range=[BLUE, ORANGE]),
-                legend=alt.Legend(orient="top", title=None),
-            ),
-            tooltip=["Side:N", alt.Tooltip("Price:Q", format=",.2f"),
-                     alt.Tooltip("Depth:Q", format=",.0f")],
-        )
-        .properties(height=CHART_HEIGHT)
+    base = alt.Chart(pd.DataFrame(depth)).encode(
+        x=alt.X("Price:Q", title="Price (USD)", scale=alt.Scale(zero=False)),
+        y=alt.Y("Depth:Q", title="Cumulative depth (USD)", axis=alt.Axis(format="~s")),
+        color=alt.Color(
+            "Side:N",
+            scale=alt.Scale(domain=["Bids (buyers)", "Asks (sellers)"], range=[BLUE, ORANGE]),
+            legend=alt.Legend(orient="top", title=None),
+        ),
+        tooltip=["Side:N", alt.Tooltip("Price:Q", format=",.2f"),
+                 alt.Tooltip("Depth:Q", format=",.0f")],
     )
+    # Between two prices, a bid depth belongs to the higher price and an ask depth to the lower
+    bid_line, ask_line = (
+        base.transform_filter(alt.datum.Side == label).mark_line(interpolate=step, strokeWidth=2)
+        for label, step in (("Bids (buyers)", "step-before"), ("Asks (sellers)", "step-after"))
+    )
+    st.altair_chart((bid_line + ask_line).properties(height=CHART_HEIGHT))
 
 
 def hours_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None, hours: float) -> None:
-    st.caption("Where the lines cross, the cheaper venue changes.")
+    st.caption("Where the lines cross, the cheaper venue changes. A shaded Phoenix range shows both of its ends.")
     if phoenix is None or jupiter is None:
         st.caption("Needs both venues to fill this size.")
         return
     overlap = phoenix.upfront_low != phoenix.upfront_high
-    breaks = [breakeven_hours(phoenix.upfront_low, phoenix.hourly, jupiter.upfront_low, jupiter.hourly)]
-    longest = max(48.0, 2 * hours, 2 * max((b for b in breaks if b), default=0))
+    longest = max(48.0, 2 * hours, 2 * verdicts_over_time(phoenix, jupiter)[-1][0])
     points = []
     for step in range(41):
         held = longest * step / 40
         for name, venue in (("Phoenix", phoenix), ("Jupiter Perps", jupiter)):
             low, high = venue.total(held)
-            points.append({"Hours": held, "Venue": name, "Low": low, "High": high,
-                           "Cost": (low + high) / 2})
+            points.append({"Hours": held, "Venue": name, "Low": low, "High": high})
     base = alt.Chart(pd.DataFrame(points)).encode(x=alt.X("Hours:Q", title="Hours held"))
     layers = base.mark_line(strokeWidth=2).encode(
-        y=alt.Y("Cost:Q", title="Total cost (USD)"),
+        y=alt.Y("Low:Q", title="Total cost (USD)"),
         color=alt.Color("Venue:N", scale=VENUE_COLORS, legend=alt.Legend(orient="top", title=None)),
         tooltip=["Venue:N", alt.Tooltip("Hours:Q", format=".1f"),
                  alt.Tooltip("Low:Q", format=",.2f"), alt.Tooltip("High:Q", format=",.2f")],
     )
     if overlap:
-        layers = layers + base.mark_area(opacity=0.2).encode(
+        high_line = base.mark_line(strokeWidth=2).encode(
+            y="High:Q", color=alt.Color("Venue:N", scale=VENUE_COLORS, legend=None)
+        )
+        band = base.mark_area(opacity=0.2).encode(
             y="Low:Q", y2="High:Q", color=alt.Color("Venue:N", scale=VENUE_COLORS, legend=None)
         )
+        layers = layers + high_line + band
     st.altair_chart(layers.properties(height=CHART_HEIGHT))
 
 
@@ -600,7 +620,8 @@ def results(symbol: str, size_usd: int, direction: str, hours: float, live_mode:
     with right, st.container(border=True):
         comparison_block(phoenix.cost, jupiter.cost, size_usd, hours)
     with answer:
-        verdict_block(phoenix.cost, jupiter.cost, symbol, size_usd, hours, direction)
+        not_live = phoenix.not_live + jupiter.not_live if live_mode else ()
+        verdict_block(phoenix.cost, jupiter.cost, symbol, size_usd, hours, direction, not_live)
     with right:
         by_size, book_depth, by_hours = st.tabs([":material/bar_chart: By size", ":material/stacked_line_chart: Phoenix depth",
                                                   ":material/schedule: By hours held"])
@@ -696,7 +717,8 @@ with st.expander("Assumptions and limits", icon=":material/info:"):
     st.markdown(
         """
 - **Phoenix depth is an upper bound.** Spline quotes make up most of its book, and the risk limits
-  of the traders providing them are not applied.
+  of the traders providing them are not applied. So Phoenix's cost may be understated, which favors
+  Phoenix at large sizes.
 - **Overlapping quotes.** Phoenix spline quotes can overlap (SOL did in most live readings on
   2026-12-01). Phoenix resolves this with "slide prices" but does not publish the method, so the
   page shows a range: the cheapest resolution (a one-tick spread in the middle of the overlap) to

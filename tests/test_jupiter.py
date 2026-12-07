@@ -17,6 +17,7 @@ from pricing import (
     borrow_cost,
     current_imbalance,
     jump_rate_yearly,
+    jupiter_round_trip,
     jupiter_trade_fee,
     trade_flow,
     utilization,
@@ -173,3 +174,38 @@ def test_saved_jupiter_values_are_plausible(path, symbol):
     assert market.max_position_usd > 0
     assert 0 <= market.long_utilization <= 1 and 0 <= market.short_utilization <= 1
     assert market.time_utc.date().isoformat() == path.stem.split("_")[-1]
+
+
+def test_borrow_rates_worked_from_the_raw_account_fields():
+    # Raw fields of the 2026-12-01 fixture, put through Jupiter's documented curve.
+    # SOL long: SOL custody, no debt, 10% to 35% a year up to 80% utilization
+    long_used = 472_453_711_154_024 / 4_698_060_812_189_631
+    long_hourly = (0.10 + (0.35 - 0.10) * long_used / 0.8) / 8_760
+    # Short: USDC custody, 0% to 8.5% up to 90%; debt less accrued interest, divided by 1e9
+    debt = (103_591_580_007_643_297_355_069 - 95_252_500_096_570_917) / 1_000_000_000
+    short_used = (14_722_145_740_109 + debt) / (91_813_300_255_719 + debt)
+    short_hourly = (0.085 * short_used / 0.9) / 8_760
+    sol = parse_jupiter(FIXTURE["slot"], FIXTURE["accounts"])[0]
+    assert sol.long_borrow_hourly == pytest.approx(long_hourly, rel=1e-9)
+    assert sol.short_borrow_hourly == pytest.approx(short_hourly, rel=1e-9)
+
+
+def test_round_trip_charges_the_open_and_close_fees():
+    params = JupiterFeeParams(6, 9, 3_750_000_000_000_000, 1_000_000, 1, 1.25, 100)
+    trip = jupiter_round_trip(10_000, "long", params, 0.0)
+    # By hand: open 6 + 1 bp, close 9 + 1 bp, on 10,000 USD
+    assert (trip.opening.total_usd, trip.closing.total_usd) == pytest.approx((7.0, 10.0))
+
+
+def test_a_closed_market_does_not_hide_the_others(monkeypatch):
+    import jupiter
+
+    real = jupiter.decode_custody
+    seen = []
+
+    def first_closed(data):
+        seen.append(data)
+        return real(data) | ({"allow_open": False} if len(seen) == 1 else {})
+
+    monkeypatch.setattr(jupiter, "decode_custody", first_closed)
+    assert [m.symbol for m in parse_jupiter(1, FIXTURE["accounts"])] == ["BTC", "ETH"]

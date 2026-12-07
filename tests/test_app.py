@@ -137,7 +137,7 @@ def test_saved_snapshot_mode_does_not_read_live_books_or_funding(monkeypatch):
     st.cache_data.clear()
     page.radio[0].set_value("Saved snapshot").run()  # the live price keeps updating on its own
     assert not page.exception
-    assert [i.value[:20] for i in page.info].count("Saved snapshot, not ") == 2  # both venues
+    assert [i.value[:20] for i in page.info].count("Saved snapshot, not ") == 3  # book, funding, Jupiter
     assert values(page, "Total cost") and "Funding reading: saved" in text(page)
 
 
@@ -162,6 +162,8 @@ def test_funding_falls_back_on_its_own(monkeypatch):
     page = open_page()
     assert "Funding reading: saved" in text(page)
     assert "Live: the SOL book" in text(page)  # the book itself is still live
+    assert "SOL funding read 2026-12-01" in " ".join(i.value for i in page.info)
+    assert "Not live: Phoenix funding." in text(page)
 
 
 def test_overlapping_quotes_are_shown_as_a_range(monkeypatch):
@@ -210,3 +212,17 @@ def test_page_discloses_its_assumptions():
     shown = text(open_page())
     for phrase in ("1,000,000,000", "upper bound", "held constant", "does not publish"):
         assert phrase in shown
+
+
+def test_banner_and_break_even_wording():
+    # Saved 2026-12-01 SOL book with the fixture's Jupiter settings: Phoenix cheaper at 24 h
+    page = open_page()
+    cost, funding, trip, borrow = expected()
+    saving = (trip.total_usd + borrow) - (cost.total + funding)
+    assert f"Phoenix is cheaper by {saving:,.2f} USD" in text(page)
+    assert "may be understated" in text(page)
+    # Totals are equal where upfront gap = (Phoenix hourly - Jupiter hourly) x hours
+    per_hour = funding / 24 - borrow / 24
+    hours = (trip.total_usd - cost.total) / per_hour
+    wanted = (f"until about {hours:,.1f} h" if hours > 0 else "at any holding time")
+    assert wanted in text(page)

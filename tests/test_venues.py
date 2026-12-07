@@ -105,9 +105,10 @@ def dated(pattern):
 
 @dated("phoenix_book_*.csv")
 @pytest.mark.parametrize("symbol", MARKETS)
-def test_saved_books_are_ordered_and_uncrossed(path, symbol):
-    saved = load_book(path, symbol)
-    assert not saved.is_crossed
+def test_saved_books_are_ordered_and_can_be_priced(path, symbol):
+    saved = load_book(path, symbol)  # Book itself rejects unordered levels
+    # An overlapping book may be saved, but needs its price step to be priced as a range
+    assert not saved.is_crossed or saved.tick_usd
     assert saved.time_utc.date().isoformat() == path.stem.split("_")[-1]
 
 

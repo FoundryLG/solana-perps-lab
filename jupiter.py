@@ -144,7 +144,7 @@ def parse_jupiter(slot: int, accounts: list[dict | None]) -> list[JupiterMarket]
     markets = []
     for symbol, custody in custodies.items():
         if not custody["allow_open"]:
-            raise ValueError(f"Jupiter is not accepting new {symbol} positions")
+            continue  # closed to new positions: leave out this market only
         long_used, long_rate = _borrow(custody)
         params = JupiterFeeParams(
             custody["open_fee_bps"],

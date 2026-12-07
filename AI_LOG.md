@@ -27,6 +27,7 @@ to explain at the demo.
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Confirm that the Phoenix calculations are correct | Added `tests/test_phoenix_by_hand.py` and `docs/phoenix-verification.md`: a 150 SOL round trip worked by hand on the saved book (11.93 USD), funding for SOL, BTC and ETH against Phoenix's published formula, and against the funding Phoenix actually settled between the two saved files | Expected values worked by hand from the files in `data/` and Phoenix's fee and funding docs (read 2026-12-02); breaking the book-walk and funding code on purpose made the new tests fail; all tests pass |
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Add icons and a light/dark mode switch | Material icons on the inputs, venue headers, answer banner, tabs and expanders; a Dark mode toggle in the sidebar that saves the same choice as Streamlit's Settings menu in the browser and reloads the page (Streamlit has no command for this; the storage key is Streamlit 1.68's own). No formula changed | pytest, all tests pass; switched light to dark and back in a headless browser and checked the page color and the saved choice; screenshots checked |
 | 2026-12-07 | Luke M. | Claude (Claude Code with Claude in Chrome), Claude Opus 5.5 | Read the course instructions and rubric, find what is missing, fill in the README, and run examiner practice | README: team line, status, inputs and outputs, limitations, AI use and team table, drafted by Claude from app.py, PLAN.md, the README's method section and docs/phoenix-verification.md, committed from Luke's account in his browser at his request (bd5dfba). Examiner practice: Claude followed .github/agents/examiner.agent.md and asked the questions; for answers 2-5 Luke used Claude's example answers as a template and rewrote them in his own words (disclosed in section 3) | Each README claim compared with app.py, PLAN.md and docs/phoenix-verification.md; the $11.93 figure checked in docs/phoenix-verification.md; tests workflow passed on bd5dfba (GitHub Actions run 12) |
+| 2026-12-07 | Luis G. | Claude Code, Claude Sonnet 5.5 | Check the repo is ready, clean it up, run the critic in a separate agent and fix its findings | Removed template text, updated PLAN, pinned Streamlit 1.68; fixed the critic's findings (section 2) in app, formulas, tests and docs (team review pending) | pytest, 182 passed; see section 2 |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every
@@ -35,7 +36,17 @@ second agent's opinion is not proof.
 
 | Date | Commit reviewed | Finding | Severity (high/med/low) | What we did | Test added |
 |---|---|---|---|---|---|
-| | | | | | |
+| 2026-12-07 | d93abf3 | A funding fallback to saved data had no visible warning | high | Warning shown outside the expander with date; banner lists inputs that are not live | test_app.py: funding fallback |
+| 2026-12-07 | d93abf3 | Break-even said the cheaper venue changes when it was too close to call before | high | Sentence now states the answer for each period of holding time | test_comparison.py: two verdict-over-time cases |
+| 2026-12-07 | d93abf3 | Depth chart overstated bid depth between price levels | high | Bids drawn step-before, asks step-after | None (chart drawing) |
+| 2026-12-07 | d93abf3 | A saved overlapping book would fail the tests | med | Test accepts an overlapping book that has a price step | test_venues.py updated |
+| 2026-12-07 | d93abf3 | Borrow rate and some displayed results had no effective test | med | Added hand-worked borrow rates, unequal open/close fees, banner and break-even text | test_jupiter.py, test_app.py |
+| 2026-12-07 | d93abf3 | Verdict did not say Phoenix cost may be understated | med | Said in the banner, assumptions and README | test_app.py: banner wording |
+| 2026-12-07 | d93abf3 | README and verification doc claimed more than the repo shows | med | Narrowed the wording; settlement readings and second decoder are stated as not kept | Test renamed |
+| 2026-12-07 | d93abf3 | Hours chart plotted a Phoenix midpoint and could miss a crossing | low | Draws both ends of the range; axis covers every change | None (chart drawing) |
+| 2026-12-07 | d93abf3 | Saved snapshot combines readings hours apart | low | Funding time now shown and limitation documented; did not force one instant or one date | None |
+| 2026-12-07 | d93abf3 | Cut-off downloads or malformed accounts could crash the page | low | Treated as a failed read | test_live.py |
+| 2026-12-07 | d93abf3 | One closed Jupiter market removed live data for all three | low | Only that market is left out; a partial snapshot is not saved | test_jupiter.py |
 
 ## 3. Examiner practice
 Before the demo, run the examiner agent with `RUBRIC.md` and paste its report here. Practice scores

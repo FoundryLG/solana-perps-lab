@@ -127,7 +127,7 @@ def test_settled_funding_in_the_saved_files_matches_the_hand_count(symbol):
 
 
 @pytest.mark.parametrize("symbol", PROJECTED_LOTS)
-def test_projection_is_within_one_lot_of_what_settled_each_hour(symbol):
+def test_projection_is_within_one_lot_of_the_earlier_hourly_average(symbol):
     projected_usd, _ = saved_funding_per_hour(FUNDING, symbol)
     projected_lots = round(projected_usd / LOT_USD[symbol])
     assert projected_lots == PROJECTED_LOTS[symbol]

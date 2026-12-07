@@ -387,3 +387,25 @@ def breakeven_hours(
     hours = (upfront_second - upfront_first) / slope
     return hours if hours > 0 else None
 
+
+def verdicts_over_time(first: HoldingCost, second: HoldingCost) -> list[tuple[float, str]]:
+    """How cheaper_venue's answer changes with holding time: [(from hours, answer), ...].
+
+    The answer can only change where an end of one cost range equals an end of the other, so it
+    is evaluated once between each pair of those times. Changes closer than 0.05 h are merged.
+    """
+    times = [0.0]
+    for hours in sorted(
+        h
+        for a in (first.upfront_low, first.upfront_high)
+        for b in (second.upfront_low, second.upfront_high)
+        if (h := breakeven_hours(a, first.hourly, b, second.hourly)) is not None
+    ):
+        if hours - times[-1] >= 0.05:
+            times.append(hours)
+    answers = []
+    for start, end in zip(times, [*times[1:], times[-1] + 2]):
+        answer = cheaper_venue(first, second, (start + end) / 2)
+        if not answers or answers[-1][1] != answer:
+            answers.append((start, answer))
+    return answers

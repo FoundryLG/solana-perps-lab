@@ -54,14 +54,9 @@ How to read it:
 - A market is read up to 5 times until its best bid is below its best ask, and `read_attempts` records
   how many reads it took; a book that is still overlapping is saved as it is. On 2026-12-01 the SOL book
   overlapped in 38 of 40 live reads (BTC 0 of 8, ETH 1 of 8). `tick_usd` is the price step; files saved
-  before it was added have none.
+  before it was added have none. The saved 2026-12-01 SOL book shows 6 reads because it was taken before the limit
+  of 5.
 - Times are when our computer read the accounts. The slot is Solana's own ordering.
-
-- Save market data as dated files, for example `cboe_spx-options_2026-10-20.csv`, and show the date
-  on screen.
-- Licensed data (Bloomberg, FactSet, Risk.net, WRDS, ...) does not go into a public repository or
-  into AI tools. Keep it in `data/licensed/` (ignored by git) and run your code on it yourself.
-- Hypothetical inputs and stress scenarios are fine. Label them as such.
 
 ## Method
 **Order-book cost** (built). A market order walks the visible book from the best price. The fill
@@ -109,7 +104,7 @@ the premium now carried to the end of the hour, pushed toward the interest rate 
 markets), divided by the period and capped. Funding for a holding time = quantity x USD per unit per hour
 x hours, with the projected amount **held constant**. A short receives what a long pays. The index price
 only scales the band; the middle of the best bid and ask is used. The running total in
-`phoenix_market_*.csv` is not used for costs. **Checked against a real settlement:** 63 readings were
+`phoenix_market_*.csv` is not used for costs. **Checked against a real settlement** (the readings were not saved, so no test repeats this): 63 readings were
 taken from 21:42 to 22:03 UTC on 2026-12-01. Twelve seconds before the 22:00 settlement the projection
 was 9 lots (SOL), 75 (BTC) and 21 (ETH); the running total then rose by exactly 9, 75 and 21. All three
 markets were at the baseline interest rate, so this does not test the band logic when the premium is
@@ -124,14 +119,15 @@ break-even is the holding time where the two totals are equal, hours = (upfront 
 **Not built:** network fees, fee tiers, limit orders, liquidation, price moves and changing rates.
 
 ## Tests
-Run `pytest`. Each test compares the code with a number checked independently:
+Run `pytest`. The main formulas are compared with numbers established independently; other tests check
+consistency, plausibility, failure handling or that the page shows what the formulas give:
 - `tests/test_costs.py`: the fee matches Phoenix's documented example; round-trip cost matches money paid
   minus money received; unfillable sizes and bad fees.
 - `tests/test_oracle.py`: decoding of a made-up Pyth account built field by field; rejects partly
   verified, wrong-asset or wrong-owner accounts.
 - `tests/test_jupiter.py`: Jupiter's documented worked examples (base, linear, additive and borrow fees);
-  by-hand imbalance and curve points; account decoding compared with a second decoder on real account
-  bytes; parameters compared with those printed in the docs.
+  by-hand imbalance and curve points; account decoding compared with stored output of a second decoder (not kept in this repository) on
+  real account bytes; borrow rates worked from the raw fields; parameters compared with those printed in the docs.
 - `tests/test_phoenix.py`: the Python reader gives the same books, fees and funding totals as Phoenix's
   Rust decoder on the same real account bytes; Phoenix's documented spline example; resting orders built
   byte by byte; address derivation against the Solana CLI.
@@ -174,7 +170,8 @@ reruns from top to bottom on every click), with caching, layout and deployment.
 What the app cannot tell you:
 - **Price and rates are held constant.** The total ignores price moves, and funding and borrow rates stay at today's values for the whole holding time. Real rates change every hour.
 - **Exit uses today's book.** The close is priced against the same snapshot as the open; the real book at exit will differ. Jupiter's close assumes no imbalance in the 60-second window.
-- **Phoenix depth is an upper bound.** Spline quotes ignore each provider's risk limits, and they were most of the visible depth.
+- **Phoenix depth is an upper bound.** Spline quotes ignore each provider's risk limits, and they were most of the visible depth. So Phoenix's cost may be understated, which favors Phoenix at large sizes.
+- **The saved snapshot is not one instant.** On 2026-12-01 the book was read at 18:34, Jupiter at 19:09 and funding at 21:44 UTC.
 - **Overlapping Phoenix books are a range, not a price.** The live SOL book overlapped in 38 of 40 reads. The range assumes slide prices stay within one tick of the overlap; Phoenix has not published its method, so this is unverified.
 - **Jupiter limits are partly checked.** Only the per-position size limit is read; pool liquidity and global long/short caps are not.
 - **Jupiter's debt scale is inferred.** The 1e9 scale on stored debt comes from Jupiter's linked example code, not its docs; the page says so beside the borrow figures.

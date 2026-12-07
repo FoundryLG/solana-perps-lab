@@ -15,7 +15,6 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
   then Jupiter Perps. Pacifica is dropped (no readable on-chain book found); Drift/Velocity is out.
 - 2026-12-01: Phoenix is read by `phoenix.py` (Python only). `phoenix_reader/` (Rust, MIT crate) is kept
   only as the independent check that produced `tests/fixtures/phoenix_accounts_*`.
-- 2026-12-01: crossed or locked books are not priced; `snapshot.py` reads again (SOL needed 6 reads).
 - 2026-12-01: Phoenix base taker fee 0.035% (on-chain field, matches the docs fee page).
 - 2026-12-01: Jupiter test passed outside the repo. Program `PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu`
   publishes its account layout (Anchor IDL) on-chain; SOL, BTC, ETH and USDC custody accounts decode
@@ -49,8 +48,8 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 2. Done: Python Phoenix reader, live page (price + Jupiter 1 s, Phoenix 5 s), fallbacks, overlap range (B).
 3. Done: `jupiter.py`, first Jupiter snapshot, fee, price impact and borrow formulas, tests.
 4. Done: holding time, Phoenix funding projection, Jupiter borrow cost, comparison and break-even.
-5. Check the overlap range and the funding projection against real data/trades.
-6. README, critic review, deploy.
+5. Done: funding projection checked against a real settlement; README filled in.
+6. Critic review, deploy, screenshots. Overlap range still unverified against a real trade.
 
 - 2026-12-01: live finding: SOL book overlapped in 38 of 40 reads, BTC 0 of 8, ETH 1 of 8. Reading again
   does not help (the overlap persists), so live SOL mostly shows the last usable reading or the snapshot.
@@ -73,4 +72,3 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
 - Jupiter: the on-chain IDL states no license. Only the per-position size limit is read; pool
   liquidity and global long/short caps are not checked.
 - Done 2026-12-02 (Jacob): hand-worked order-book and funding examples in tests/test_phoenix_by_hand.py.
-- Teammates' names and GitHub usernames.

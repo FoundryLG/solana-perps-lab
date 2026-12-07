@@ -1,7 +1,9 @@
 """Checks for the combined live reading and the retry gate. No network is used."""
 import base64
 import json
+import struct
 from datetime import UTC, datetime
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -91,3 +93,12 @@ def test_backoff_is_capped():
         with pytest.raises(OSError):
             gate.run(lambda: (_ for _ in ()).throw(OSError("down")))
     assert gate.retry_at - now[0] == 5
+
+
+@pytest.mark.parametrize("error", [IncompleteRead(b""), struct.error("short account")])
+def test_unusable_replies_count_as_failed_reads(error):
+    def broken():
+        raise error
+
+    with pytest.raises(ValueError):
+        Backoff(base_seconds=1).run(broken)

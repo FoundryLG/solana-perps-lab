@@ -1,8 +1,10 @@
 """Minimal read-only Solana RPC call, standard library only."""
 import json
 import os
+import struct
 import time
 from collections.abc import Callable
+from http.client import HTTPException
 from urllib.request import Request, urlopen
 
 PUBLIC_RPC_URL = "https://api.mainnet-beta.solana.com"
@@ -56,7 +58,10 @@ class Backoff:
         if self.clock() < self.retry_at:
             raise WaitingToRetry("the server failed a moment ago; waiting before trying again")
         try:
-            result = call()
+            try:
+                result = call()
+            except (HTTPException, struct.error) as problem:  # cut-off reply, malformed account
+                raise ValueError(f"unusable reply: {problem!r}") from problem
         except (OSError, ValueError, RuntimeError):
             self.failures += 1
             wait = min(self.base * 2 ** (self.failures - 1), self.longest)
