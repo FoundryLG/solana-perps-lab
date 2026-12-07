@@ -1,25 +1,30 @@
 # Solana Perps Venue Cost Comparator
 
-MSF 8615 Derivatives, Villanova University · Team: [names]
+MSF 8615 Derivatives, Villanova University · Team: Luis G., Jacob Shelton, Luke Martini
 
 **Live app:** [Streamlit link, once deployed]
-
-> **Using this template.** On this page, click **Use this template → Create a new repository**
-> (one per team), then invite your teammates. Work in that new repository, not here: a Codespace
-> opened on the template itself saves your commits as a fork of the template, which is public.
-> Then replace every [bracketed] placeholder below and delete this note.
 
 ## The question
 For a given market, side, position size and holding period, which Solana perpetual futures venue (Phoenix or Jupiter Perps) costs least to enter, hold and exit?
 
-*In development. The page covers Phoenix only: round-trip cost from a saved snapshot, plus a live SOL price.*
+*Status: the page compares Phoenix and Jupiter Perps for SOL, BTC and ETH: the cost to open and close, the cost of holding (Phoenix funding, Jupiter borrow fee), which venue is cheaper and the break-even holding time, from live Solana data or a saved snapshot.*
 
 ## Inputs and outputs
-- **Inputs:** [what the user enters or uploads]
-- **Outputs:** [numbers, charts, and what they mean]
+- **Inputs** (sidebar):
+  - **Data:** Live (reads Solana every few seconds) or Saved snapshot (fixed, repeatable numbers).
+  - **Market:** SOL, BTC or ETH perpetual futures.
+  - **Direction:** Long or Short. It changes who pays funding and which Jupiter custody sets the borrow rate.
+  - **Position size (USD):** notional value of the position, 100 to 50,000,000 USD. A hypothetical input, not an observed trade.
+  - **Holding time (hours):** 0 to 8,760 hours. A hypothetical input.
+- **Outputs:**
+  - **Answer banner:** which venue is cheaper for this trade, or "Too close to call" when Phoenix's cost range overlaps Jupiter's total.
+  - **A card per venue:** cost to open and close in USD and basis points (slippage and taker fees on Phoenix; base, price impact and additive fees on Jupiter), holding cost per hour (Phoenix funding, Jupiter borrow fee) and total cost for the holding time. A negative holding cost means the position receives it. "Cannot fill" when the size exceeds Phoenix's visible depth or Jupiter's position limit.
+  - **Break-even:** the holding time after which the cheaper venue changes, at today's rates, if there is one.
+  - **Charts:** total cost by position size, Phoenix order-book depth, and total cost by holding time.
+  - **Live SOL/USD price** from Pyth, and whether each venue's numbers come from a live reading, the last usable reading or the saved snapshot.
+- Total cost excludes price moves: it is the cost of trading, not the profit or loss.
 
 ## Data
-[Where each file in `data/` comes from, when it was saved, and what is observed versus assumed.]
 
 | File in `data/` | Source | Date and time saved | Terms of use: can it be public? |
 |---|---|---|---|
@@ -81,7 +86,7 @@ each fee is quantity x average fill price x fee rate (0.035% on Phoenix,
 [fee docs](https://docs.phoenix.trade/phoenix/matching-engine/fees)). A long and a short cost the same
 until funding is added. Basis points are the cost divided by the position size, x 10,000.
 
-**Jupiter fees** (formulas built, not on the page yet), from
+**Jupiter fees** (built), from
 [Jupiter's fee docs](https://docs.jup.ag/user-docs/trade/perps/fees). In basis points (bp = 0.01%):
 a base fee on opening and on closing; a linear price impact fee, trade size / impact scalar rounded up
 to a whole bp; and an additive fee, (imbalance after the trade / threshold) ^ exponent rounded up, then
@@ -166,16 +171,28 @@ New to Streamlit? [`docs/streamlit.md`](docs/streamlit.md) explains how an app w
 reruns from top to bottom on every click), with caching, layout and deployment.
 
 ## Limitations
-[What the app cannot tell you. Which inputs are scenarios rather than observed prices?]
+What the app cannot tell you:
+- **Price and rates are held constant.** The total ignores price moves, and funding and borrow rates stay at today's values for the whole holding time. Real rates change every hour.
+- **Exit uses today's book.** The close is priced against the same snapshot as the open; the real book at exit will differ. Jupiter's close assumes no imbalance in the 60-second window.
+- **Phoenix depth is an upper bound.** Spline quotes ignore each provider's risk limits, and they were most of the visible depth.
+- **Overlapping Phoenix books are a range, not a price.** The live SOL book overlapped in 38 of 40 reads. The range assumes slide prices stay within one tick of the overlap; Phoenix has not published its method, so this is unverified.
+- **Jupiter limits are partly checked.** Only the per-position size limit is read; pool liquidity and global long/short caps are not.
+- **Jupiter's debt scale is inferred.** The 1e9 scale on stored debt comes from Jupiter's linked example code, not its docs; the page says so beside the borrow figures.
+- **Funding's band logic is only partly tested on real data.** The projection matched a real settlement, but all three markets were at the baseline rate, so a large-premium hour is untested on chain.
+- **Not modelled:** network fees, fee tiers, limit (maker) orders, liquidation and margin.
+- **Live data depends on a public, rate-limited RPC server.** When it fails, the page shows the last usable reading or the saved snapshot and says which.
+
+Observed versus assumed: order books, fees, fee settings, funding accumulators, custody balances and the SOL price are read from Solana. Utilization and borrow rates are computed from stored values with Jupiter's formula. Position size and holding time are the user's scenario. Constant rates, the exit book and the overlap range are assumptions.
 
 ## AI use
-[Short summary. Details in `AI_LOG.md`.]
+The team used Claude Code (Claude Sonnet 5.5) to plan the app, write the data readers, formulas, page and tests, and Claude (Claude Opus 5.5, with Claude in Chrome) to redesign the page, work Phoenix numbers by hand, update this README and run examiner practice. Each formula is checked against numbers established independently (documented examples, a second decoder, Phoenix's own Rust code, hand calculations and a real funding settlement); see Tests. Every use, with what was kept and how it was checked, is in `AI_LOG.md`.
 
 ## Team contributions
 | Name | GitHub username | Main contributions |
 |---|---|---|
+| Luis G. | FoundryLG | Repository setup; data readers (phoenix.py, jupiter.py, oracle.py, live.py, snapshot.py); cost, funding and borrow formulas and their tests; first app pages |
 | Jacob Shelton | jshelt03 | Page design (app.py); Phoenix verification (tests/test_phoenix_by_hand.py, docs/phoenix-verification.md) |
-| | | |
+| Luke Martini | lukemartini15 | README (inputs and outputs, limitations, AI use, status); examiner practice in AI_LOG.md |
 
 ---
 
