@@ -131,5 +131,15 @@ Question (assigned to Jacob, answered by Luis): *How does the app get from 10,00
 
 Assessed team points: 73.25 of 80 available; criterion 6 pending, so no total out of 95. These are practice estimates; the instructor determines grades. This review does not prove numerical correctness, privacy compliance, or that every student understands the whole app.
 
+### Third run, 2026-12-07 (Jacob)
+
+Run in Claude (Claude Opus 5.5) following .github/agents/examiner.agent.md, in the same session that built the Phoenix check, not a fresh one. Who answered: Jacob Shelton.
+
+Question (Jacob): Take a 10,000 USD SOL long on Phoenix. How does the app get from 10,000 USD to the open-and-close cost, how do you know it is right, and what does that check not prove?
+
+Answer: The app converts 10,000 USD to SOL at the mid, halfway between the best bid and ask (about 136 SOL at 73 USD). It walks the asks level by level to buy and the bids to sell, giving average prices. Slippage is each average's distance from the mid times quantity, covering half the spread plus price impact. A 0.035% taker fee is charged on each trade's dollar value, so it is paid twice. The total is shown in USD and bp, and the app says it cannot fill if depth runs out. Proof: the 150 SOL round trip worked by hand on the saved 2026-12-01 book (11.93 USD) equals the code and is locked in by tests/test_phoenix_by_hand.py, and the app's book matches Phoenix's open-source decoder on the same account data. Not proved: that a real order would fill at those prices, since spline depth ignores market makers' risk limits, and the check used a saved snapshot, not a live trade.
+
+Feedback: Correct and complete on method, proof and limits. Small fix: the code matches to within 1e-9 USD, not exactly. Next: practice it aloud without notes before the demo.
+
 Use the level conversion in `RUBRIC.md`. Mark evidence the examiner could not see "not assessed",
 and report a complete total only when every criterion is assessed.
