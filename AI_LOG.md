@@ -89,12 +89,17 @@ Assessed team points: 74.75 of 85 available (criterion 3 not assessed, so no com
 - Run by a separate Claude agent (Claude Code) that started without the build conversation, following `.github/agents/examiner.agent.md`. The questions were asked, and feedback given, by the Claude Code session (Claude Sonnet 5.5) that had made the 2de6b29 changes.
 - Roster: Luis G. (FoundryLG), Jacob Shelton (jshelt03), Luke Martini (lukemartini15).
 - Evidence: the examiner read the repository, screenshots, commit history and GitHub Actions results. It did not run the tests or open the app. It was told by the other session that `pytest` gave 182 passed and that https://perps-lab.streamlit.app/ loaded signed out (checked before 2de6b29 was pushed).
-- Who answered: only Luis. Jacob and Luke were not present. One of five questions was attempted.
+- Who answered: only Luis. Jacob and Luke were not present. Questions 3 and 4 are recorded below.
 
 Question (Luis): *Switch to Short. Where does Jupiter's hourly borrow rate come from, which part rests on an assumption, and how much would it matter if it were wrong?*
 
 - First answer: it comes from Jupiter's stored loan figure divided by 1 billion, a scale taken from example code linked in the docs; if wrong, the true fee would differ. Feedback: the assumption is correctly identified. Missing: utilization and the rate curve, the USDC pool for shorts, and the size of the effect.
 - Follow-up, after reading that feedback: *why does higher utilization cost more, and what does the 1 billion change?* Answer: higher utilization is more expensive because fewer funds are available. Feedback: correct; what the 1 billion changes (the size of the debt, and so utilization) was not answered.
+
+Question (assigned to Jacob, answered by Luis): *Short 1,000,000 USD of SOL on the saved snapshot. Which venue is cheaper at 24 hours, does that change if held longer, and why?*
+
+- First answer: Jupiter is cheaper and stays cheaper as fees grow, mainly because of slippage and funding. Feedback: cheaper at 24 hours and the slippage reason are correct; it does not stay cheaper. Phoenix wins after about 86 hours because a Phoenix short receives funding while a Jupiter short pays the borrow fee.
+- Second answer, after reading that feedback: Jupiter is ahead because of its set fee and no slippage, but Phoenix wins the longer it is held because it charges less per hour. Feedback: the logic is right; for this short, Phoenix does not charge per hour, it pays the holder.
 
 | Criterion | Level | Maximum | Awarded | Evidence and next step |
 |---|---|---|---|---|
@@ -103,7 +108,7 @@ Question (Luis): *Switch to Short. Where does Jupiter's hourly borrow rate come 
 | 3. Working app | 4 | 10 | 10.00 | Deployed, labelled, handles unfillable sizes and fallbacks; backup screenshots. Next: a team member checks the deployed app while live SOL quotes overlap. |
 | 4. Data and privacy | 3 | 10 | 8.50 | Provenance documented. Permission to publish is not confirmed and the team has decided not to ask; a stricter grader could give 2. |
 | 5. Agent supervision | 3 | 10 | 8.50 | Detailed log and 11 critic findings with fixes. Next: a team member checks the high and medium fixes and records how. |
-| 6. Group presentation and demo | pending | 15 | pending | Only one question attempted by one member. Next: every member answers aloud, unaided. |
+| 6. Group presentation and demo | pending | 15 | pending | Only one member has practiced. Next: every member answers aloud, unaided. |
 
 | Student | GitHub username | Own-account commit link | Criterion 7 |
 |---|---|---|---|
