@@ -613,6 +613,48 @@ def hours_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None, hours:
     st.altair_chart(layers.properties(height=CHART_HEIGHT))
 
 
+def breakeven_chart(phoenix: HoldingCost | None, jupiter: HoldingCost | None) -> None:
+    """Total cost against days held. Dashed lines mark where the cheaper venue changes."""
+    st.caption(
+        "Fees and slippage are paid once; funding and borrow build up every day. "
+        "Dashed lines mark the days held where the cheaper venue changes."
+    )
+    if phoenix is None or jupiter is None:
+        st.caption("Needs both venues to fill this size.")
+        return
+    names = {"first": "Phoenix", "second": "Jupiter Perps", "unclear": "Too close to call"}
+    answers = verdicts_over_time(phoenix, jupiter)
+    flips = [hours / 24 for hours, _ in answers[1:]]
+    longest = max(30.0, 1.5 * flips[-1]) if flips else 30.0
+    points = []
+    for step in range(61):
+        days = longest * step / 60
+        for name, venue in (("Phoenix", phoenix), ("Jupiter Perps", jupiter)):
+            low, high = venue.total(days * 24)
+            points.append({"Days": days, "Venue": name, "Low": low, "High": high})
+    base = alt.Chart(pd.DataFrame(points)).encode(x=alt.X("Days:Q", title="Days held"))
+    color = alt.Color("Venue:N", scale=VENUE_COLORS, legend=alt.Legend(orient="top", title=None))
+    layers = base.mark_line(strokeWidth=2).encode(
+        y=alt.Y("Low:Q", title="Total cost (USD)"), color=color,
+        tooltip=["Venue:N", alt.Tooltip("Days:Q", format=".1f"),
+                 alt.Tooltip("Low:Q", format=",.2f"), alt.Tooltip("High:Q", format=",.2f")],
+    )
+    if phoenix.upfront_low != phoenix.upfront_high:
+        layers = layers + base.mark_area(opacity=0.2).encode(y="Low:Q", y2="High:Q", color=color)
+    if flips:
+        rules = pd.DataFrame({"Days": flips})
+        layers = layers + alt.Chart(rules).mark_rule(strokeDash=[4, 4], color="gray").encode(
+            x="Days:Q", tooltip=[alt.Tooltip("Days:Q", title="Cheaper venue changes (days)", format=".1f")]
+        )
+    st.altair_chart(layers.properties(height=CHART_HEIGHT))
+    if not flips:
+        st.caption(f"**{names[answers[0][1]]}** stays cheaper at any holding period, at today's rates.")
+        return
+    steps = [f"**{names[answers[0][1]]}**"]
+    steps += [f"after {start / 24:,.1f} days ({start:,.1f} h) **{names[answer]}**" for start, answer in answers[1:]]
+    st.caption("Cheaper: " + ", then ".join(steps) + " (at today's funding and borrow rates).")
+
+
 def results(symbol: str, size_usd: int, direction: str, hours: float, live_mode: bool) -> None:
     answer = st.container()  # filled last, shown first
     left, middle, right = st.columns([5, 5, 5])
@@ -626,14 +668,16 @@ def results(symbol: str, size_usd: int, direction: str, hours: float, live_mode:
         not_live = phoenix.not_live + jupiter.not_live if live_mode else ()
         verdict_block(phoenix.cost, jupiter.cost, symbol, size_usd, hours, direction, not_live)
     with right:
-        by_size, book_depth, by_hours = st.tabs([":material/bar_chart: By size", ":material/stacked_line_chart: Phoenix depth",
-                                                  ":material/schedule: By hours held"])
+        by_size, book_depth, by_hours, by_days = st.tabs([":material/bar_chart: By size", ":material/stacked_line_chart: Phoenix depth",
+                                                           ":material/schedule: By hours held", ":material/event: Break-even"])
     with by_size:
         size_chart(phoenix, jupiter, direction)
     with book_depth:
         depth_chart(phoenix)
     with by_hours:
         hours_chart(phoenix.cost, jupiter.cost, hours)
+    with by_days:
+        breakeven_chart(phoenix.cost, jupiter.cost)
 
 
 def theme_switch() -> None:
