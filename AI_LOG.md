@@ -89,7 +89,7 @@ Assessed team points: 74.75 of 85 available (criterion 3 not assessed, so no com
 - Run by a separate Claude agent (Claude Code) that started without the build conversation, following `.github/agents/examiner.agent.md`. The questions were asked, and feedback given, by the Claude Code session (Claude Sonnet 5.5) that had made the 2de6b29 changes.
 - Roster: Luis G. (FoundryLG), Jacob Shelton (jshelt03), Luke Martini (lukemartini15).
 - Evidence: the examiner read the repository, screenshots, commit history and GitHub Actions results. It did not run the tests or open the app. It was told by the other session that `pytest` gave 182 passed and that https://perps-lab.streamlit.app/ loaded signed out (checked before 2de6b29 was pushed).
-- Who answered: only Luis. Jacob and Luke were not present. Questions 3 and 4 are recorded below.
+- Who answered: only Luis. Jacob and Luke were not present. Questions 3, 4 and 2 are recorded below, in the order asked.
 
 Question (Luis): *Switch to Short. Where does Jupiter's hourly borrow rate come from, which part rests on an assumption, and how much would it matter if it were wrong?*
 
@@ -100,6 +100,12 @@ Question (assigned to Jacob, answered by Luis): *Short 1,000,000 USD of SOL on t
 
 - First answer: Jupiter is cheaper and stays cheaper as fees grow, mainly because of slippage and funding. Feedback: cheaper at 24 hours and the slippage reason are correct; it does not stay cheaper. Phoenix wins after about 86 hours because a Phoenix short receives funding while a Jupiter short pays the borrow fee.
 - Second answer, after reading that feedback: Jupiter is ahead because of its set fee and no slippage, but Phoenix wins the longer it is held because it charges less per hour. Feedback: the logic is right; for this short, Phoenix does not charge per hour, it pays the holder.
+
+Question (assigned to Jacob, answered by Luis): *How does the app get from 10,000 USD to Phoenix's open-and-close cost, and how do you know it is right?*
+
+- First answer: it takes the percentage of fees and slippage from the amount; checked by redoing the percentages and comparing slippage with the reference price. Feedback: only the fee is a flat percentage; slippage comes from walking the order book, and the proof is the 150 SOL hand calculation (11.93 USD) and the comparison with Phoenix's decoder.
+- Second answer, after reading that feedback: convert the mid price to SOL, find the average buy and sell prices and compare them with the mid. Feedback: the comparison with the mid is right; it is the 10,000 USD that is converted to SOL, at the mid, and the averages come from walking the book level by level. The proof was not addressed.
+- Proof, after more feedback: a trade on Phoenix was worked by hand. Feedback: no trade was placed; a 150 SOL buy and sell was calculated on the saved order book, which checks the math, not that an order would fill at those prices.
 
 | Criterion | Level | Maximum | Awarded | Evidence and next step |
 |---|---|---|---|---|
