@@ -56,7 +56,7 @@ class Book:
         """True if the best bid is at or above the best ask.
 
         Spline quotes from different traders can overlap. Phoenix moves them to "slide
-        prices" before matching; that method is not published, so such a book is not priced.
+        prices" before matching; that method is not published, so such a book is priced as a range.
         """
         return self.bids[0].price >= self.asks[0].price
 

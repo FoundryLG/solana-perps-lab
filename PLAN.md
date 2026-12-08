@@ -68,7 +68,8 @@ Venue Cost Comparator: For a given market, side, position size and holding perio
   unverified. A real trade or Phoenix's code could confirm it.
 - Funding history needs repeated readings or transaction events. Confirm the sign. Docs say payments
   use the index price and 1/8 of the 8-hour rate.
-- Publishing decoded on-chain data: confirm with the instructor.
+- Publishing decoded on-chain data: not confirmed. 2026-12-07: the team decided not to ask (course assignment;
+  repository to be made private afterwards).
 - Jupiter: the on-chain IDL states no license. Only the per-position size limit is read; pool
   liquidity and global long/short caps are not checked.
 - Done 2026-12-02 (Jacob): hand-worked order-book and funding examples in tests/test_phoenix_by_hand.py.

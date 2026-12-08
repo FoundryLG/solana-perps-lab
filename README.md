@@ -148,7 +148,7 @@ consistency, plausibility, failure handling or that the page shows what the form
   a small round trip costing the spread; unfillable, empty, crossed and invalid inputs. Uses made-up
   books. A hand-worked example on the real saved book is in tests/test_phoenix_by_hand.py.
 - `tests/test_venues.py`: invalid books are rejected, crossed books are flagged, save and reload, and
-  checks on the saved snapshots (books ordered and uncrossed, fee equal to the documented base fee).
+  checks on the saved snapshots (books ordered, any overlapping book has a price step, fee equal to the documented base fee).
 - `cargo test --locked --manifest-path phoenix_reader/Cargo.toml` (optional): the Rust program that
   produced the expected values in `tests/fixtures/` reproduces Phoenix's spline example. Rust is only
   needed to regenerate that fixture.

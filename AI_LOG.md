@@ -28,6 +28,7 @@ to explain at the demo.
 | 2026-12-02 | Jacob S. | Claude (claude.ai with Claude in Chrome), Claude Opus 5.5 | Add icons and a light/dark mode switch | Material icons on the inputs, venue headers, answer banner, tabs and expanders; a Dark mode toggle in the sidebar that saves the same choice as Streamlit's Settings menu in the browser and reloads the page (Streamlit has no command for this; the storage key is Streamlit 1.68's own). No formula changed | pytest, all tests pass; switched light to dark and back in a headless browser and checked the page color and the saved choice; screenshots checked |
 | 2026-12-07 | Luke M. | Claude (Claude Code with Claude in Chrome), Claude Opus 5.5 | Read the course instructions and rubric, find what is missing, fill in the README, and run examiner practice | README: team line, status, inputs and outputs, limitations, AI use and team table, drafted by Claude from app.py, PLAN.md, the README's method section and docs/phoenix-verification.md, committed from Luke's account in his browser at his request (bd5dfba). Examiner practice: Claude followed .github/agents/examiner.agent.md and asked the questions; for answers 2-5 Luke used Claude's example answers as a template and rewrote them in his own words (disclosed in section 3) | Each README claim compared with app.py, PLAN.md and docs/phoenix-verification.md; the $11.93 figure checked in docs/phoenix-verification.md; tests workflow passed on bd5dfba (GitHub Actions run 12) |
 | 2026-12-07 | Luis G. | Claude Code, Claude Sonnet 5.5 | Check the repo is ready, clean it up, run the critic in a separate agent and fix its findings | Removed template text, updated PLAN, pinned Streamlit 1.68; fixed the critic's findings (section 2) in app, formulas, tests and docs (team review pending) | pytest, 182 passed; see section 2 |
+| 2026-12-07 | Luis G. | Claude Code, Claude Sonnet 5.5 | Add the app link and screenshots, fix cut-off cost ranges, rerun examiner practice and log it | README link, `docs/screenshots/`, wrapping CSS in `app.py`, examiner report in section 3, two stale descriptions corrected (team review pending) | pytest, 182 passed; deployed app loaded signed out; range display checked with a forced overlap |
 
 ## 2. Critic review
 Run the critic agent in a **new chat session**, before each milestone and before the demo. Log every
@@ -81,6 +82,35 @@ Questions and answer summaries:
 | Luke Martini | lukemartini15 | [bd5dfba](https://github.com/FoundryLG/solana-perps-lab/commit/bd5dfba) | 5 |
 
 Assessed team points: 74.75 of 85 available (criterion 3 not assessed, so no complete total out of 95). These are practice estimates; the instructor determines grades. This review does not prove numerical correctness, privacy compliance, or that every student understands the whole app.
+
+### Second run, 2026-12-07, commit 2de6b29
+
+- Run by a separate Claude agent (Claude Code) that started without the build conversation, following `.github/agents/examiner.agent.md`. The questions were asked, and feedback given, by the Claude Code session (Claude Sonnet 5.5) that had made the 2de6b29 changes.
+- Roster: Luis G. (FoundryLG), Jacob Shelton (jshelt03), Luke Martini (lukemartini15).
+- Evidence: the examiner read the repository, screenshots, commit history and GitHub Actions results. It did not run the tests or open the app. It was told by the other session that `pytest` gave 182 passed and that https://perps-lab.streamlit.app/ loaded signed out (checked before 2de6b29 was pushed).
+- Who answered: only Luis. Jacob and Luke were not present. One of five questions was attempted.
+
+Question (Luis): *Switch to Short. Where does Jupiter's hourly borrow rate come from, which part rests on an assumption, and how much would it matter if it were wrong?*
+
+- First answer: it comes from Jupiter's stored loan figure divided by 1 billion, a scale taken from example code linked in the docs; if wrong, the true fee would differ. Feedback: the assumption is correctly identified. Missing: utilization and the rate curve, the USDC pool for shorts, and the size of the effect.
+- Follow-up, after reading that feedback: *why does higher utilization cost more, and what does the 1 billion change?* Answer: higher utilization is more expensive because fewer funds are available. Feedback: correct; what the 1 billion changes (the size of the debt, and so utilization) was not answered.
+
+| Criterion | Level | Maximum | Awarded | Evidence and next step |
+|---|---|---|---|---|
+| 1. Finance | 4 | 25 | 25.00 | Bounded question; units, signs, timing and assumptions stated. Next: keep "cheaper" tied to constant rates, today's book and upper-bound depth. |
+| 2. Verification | 3 | 25 | 21.25 | Strong for Phoenix. Jupiter's borrow rate rests on an inferred debt scale that its test also uses. Next: compare SOL long and short borrow rates with Jupiter's website at the same moment and record them. |
+| 3. Working app | 4 | 10 | 10.00 | Deployed, labelled, handles unfillable sizes and fallbacks; backup screenshots. Next: a team member checks the deployed app while live SOL quotes overlap. |
+| 4. Data and privacy | 3 | 10 | 8.50 | Provenance documented. Permission to publish is not confirmed and the team has decided not to ask; a stricter grader could give 2. |
+| 5. Agent supervision | 3 | 10 | 8.50 | Detailed log and 11 critic findings with fixes. Next: a team member checks the high and medium fixes and records how. |
+| 6. Group presentation and demo | pending | 15 | pending | Only one question attempted by one member. Next: every member answers aloud, unaided. |
+
+| Student | GitHub username | Own-account commit link | Criterion 7 |
+|---|---|---|---|
+| Luis G. | FoundryLG | [19a1a3d](https://github.com/FoundryLG/solana-perps-lab/commit/19a1a3d) | 5 |
+| Jacob Shelton | jshelt03 | [b84a13e](https://github.com/FoundryLG/solana-perps-lab/commit/b84a13e) | 5 |
+| Luke Martini | lukemartini15 | [bd5dfba](https://github.com/FoundryLG/solana-perps-lab/commit/bd5dfba) | 5 |
+
+Assessed team points: 73.25 of 80 available; criterion 6 pending, so no total out of 95. These are practice estimates; the instructor determines grades. This review does not prove numerical correctness, privacy compliance, or that every student understands the whole app.
 
 Use the level conversion in `RUBRIC.md`. Mark evidence the examiner could not see "not assessed",
 and report a complete total only when every criterion is assessed.
