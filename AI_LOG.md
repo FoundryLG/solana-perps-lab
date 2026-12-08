@@ -50,6 +50,13 @@ second agent's opinion is not proof.
 | 2026-12-07 | d93abf3 | Cut-off downloads or malformed accounts could crash the page | low | Treated as a failed read | test_live.py |
 | 2026-12-07 | d93abf3 | One closed Jupiter market removed live data for all three | low | Only that market is left out; a partial snapshot is not saved | test_jupiter.py |
 
+**Team check, 2026-12-07 (Luis, on the deployed app, following steps suggested by Claude).** Luis reported that all three behaved as described:
+- Depth chart (saved SOL): bid depth is small near the middle and grows as the price falls.
+- Break-even (saved SOL, short, 1,000,000 USD): Jupiter Perps is cheaper until about 86 h, then Phoenix; at 100 h the winner has changed.
+- Funding notice (saved snapshot): Phoenix shows a separate notice that SOL funding was read on 2026-12-01.
+
+Not checked by hand: the warning when a live funding read fails (covered by `tests/test_app.py`) and the other findings.
+
 ## 3. Examiner practice
 Before the demo, run the examiner agent with `RUBRIC.md` and paste its report here. Practice scores
 do not determine grades.
