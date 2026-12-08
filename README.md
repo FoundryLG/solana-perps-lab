@@ -120,6 +120,12 @@ break-even is the holding time where the two totals are equal, hours = (upfront 
 
 **Not built:** network fees, fee tiers, limit orders, liquidation, price moves and changing rates.
 
+**Checked against Jupiter's website** (by hand, not repeated by a test). On 2026-12-07 (US time) Luis read the SOL
+borrow rate on jup.ag/perps: 0.0014% per hour long and 0.0006% short. The deployed app, read at 00:45 UTC on
+2026-12-08, showed 0.00141% and 0.00056%. Both agree at the four decimals Jupiter shows; the two were not read at
+the same instant. The website's open fee plus price impact, 6.94 USD (0.06% + 0.01%), also matches the app's 7 bp
+on that position size.
+
 ## Tests
 Run `pytest`. The main formulas are compared with numbers established independently; other tests check
 consistency, plausibility, failure handling or that the page shows what the formulas give:
@@ -176,7 +182,7 @@ What the app cannot tell you:
 - **The saved snapshot is not one instant.** On 2026-12-01 the book was read at 18:34, Jupiter at 19:09 and funding at 21:44 UTC.
 - **Overlapping Phoenix books are a range, not a price.** The live SOL book overlapped in 38 of 40 reads. The range assumes slide prices stay within one tick of the overlap; Phoenix has not published its method, so this is unverified.
 - **Jupiter limits are partly checked.** Only the per-position size limit is read; pool liquidity and global long/short caps are not.
-- **Jupiter's debt scale is inferred.** The 1e9 scale on stored debt comes from Jupiter's linked example code, not its docs; the page says so beside the borrow figures.
+- **Jupiter's debt scale is inferred.** The 1e9 scale on stored debt comes from Jupiter's linked example code, not its docs; the page says so beside the borrow figures. One comparison of the short rate with Jupiter's website agreed (see Method), to the website's rounding only.
 - **Funding's band logic is only partly tested on real data.** The projection matched a real settlement, but all three markets were at the baseline rate, so a large-premium hour is untested on chain.
 - **Not modelled:** network fees, fee tiers, limit (maker) orders, liquidation and margin.
 - **Live data depends on a public, rate-limited RPC server.** When it fails, the page shows the last usable reading or the saved snapshot and says which.
